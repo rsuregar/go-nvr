@@ -32,8 +32,6 @@ for _ in $(seq 60); do
   sleep 1
 done
 db -e 'CREATE DATABASE IF NOT EXISTS netra'
-tables=$(db -N -e 'SHOW TABLES' netra)
-[ -n "$tables" ] || db netra <schema.sql
 
 # Cadangan sekali sehari, tujuh yang terakhir disimpan.
 backup=cadangan/netra-$(date +%Y%m%d).sql.gz
@@ -46,6 +44,7 @@ fi
 
 exec 9>kunci
 flock -n 9 || exit 0 # server sudah jalan: kuncinya dipegang server
+db netra <schema.sql # tiap server dinyalakan: tabel baru dari versi baru ikut dibuat
 export DB_DSN="root@unix($sock)/netra"
 # Link "buat kata sandi" pemilik dibuat sekali. Hapus link-sandi.txt untuk meminta yang baru.
 if [ ! -f link-sandi.txt ] && [ -s pemilik.txt ]; then

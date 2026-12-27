@@ -57,7 +57,7 @@ DRIVE_CLIENT_FILE=$PWD/vps-backend/client_secret.json DRIVE_TOKEN_FILE=$PWD/vps-
 
 ## Server
 
-Muat `database/schema.sql` ke database kosong, lalu:
+Muat `database/schema.sql` ke database (boleh diulang), lalu:
 
 ```bash
 export DB_DSN='cctv:PASSWORD@tcp(127.0.0.1:3306)/cctv'
@@ -69,7 +69,8 @@ Selanjutnya lewat web, menu **Kelola**:
 
 1. Tambah gedung. Kunci STB hanya tampil sekali; isikan ke `edge_key` di pengaturan agen.
 2. Tambah kamera: cukup IP dan kode verifikasi EZVIZ, URL tersusun sendiri.
-3. Tambah user, lalu beri izin per gedung atau per kamera.
+3. Tambah user, lalu beri izin per gedung, per kamera, atau per kelompok.
+4. Kelompok (opsional, hanya Super Admin): daftar kamera dari gedung mana saja, misalnya "Parkir". Satu kamera boleh di beberapa kelompok. Yang diberi akses kelompok melihat semua isinya, termasuk kamera yang ditambahkan belakangan.
 
 | Peran | Boleh |
 |---|---|
@@ -79,7 +80,7 @@ Selanjutnya lewat web, menu **Kelola**:
 
 Sesi web berakhir 7 hari sejak terakhir dipakai. Menu **Perangkat** mencabut perangkat yang sedang masuk.
 
-**Memperbarui server lama:** jalankan `CREATE TABLE` yang belum ada dari `database/schema.sql` (`user_workspace_permissions`, `user_camera_permissions`, `alerts`), atau muat ulang basis datanya.
+**Memperbarui server lama:** muat lagi `database/schema.sql`; hanya tabel yang belum ada yang dibuat. Pemasangan lewat `deploy/kirim-cloudpanel.sh` melakukannya sendiri saat server dinyalakan.
 
 **Peringatan Telegram (opsional):** buat bot lewat @BotFather, kirim satu pesan ke bot itu, lalu isi `TELEGRAM_TOKEN` dan `TELEGRAM_CHAT_ID` (keduanya atau tidak sama sekali). Uji dengan `cctv-server alert-test`. Server memberi tahu bila STB atau kamera berhenti, antrean unggah menumpuk, token Drive ditolak, atau Drive hampir penuh.
 

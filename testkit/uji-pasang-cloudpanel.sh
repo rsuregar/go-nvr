@@ -26,7 +26,7 @@ for a; do case \$a in --datadir=*) d=\${a#--datadir=} ;; esac; done
 case \"\$*\" in *--initialize-insecure*) mkdir -p \"\$d\" ;; esac"
 stub mysqldump "echo \"mysqldump \$*\" >>'$work/catatan'; echo isi-cadangan"
 stub mysql "echo \"mysql \$*\" >>'$work/catatan'
-case \"\$*\" in *'SHOW TABLES'*) cat '$work/tabel' 2>/dev/null || true ;; *' -e '*) ;; *) cat >>'$work/sql'; echo users >'$work/tabel' ;; esac"
+case \"\$*\" in *' -e '*) ;; *) cat >>'$work/sql' ;; esac"
 export PATH="$stubs:$PATH" PALSU_CATAT=$work
 : >"$work/catatan"
 
@@ -54,7 +54,7 @@ has "$work/catatan" "mysqld --no-defaults --initialize-insecure --datadir=$home/
 # Database tanpa sandi: tidak boleh terbuka lewat jaringan.
 has "$work/catatan" "mysqld --no-defaults --datadir=$home/netra/db --socket=$home/netra/db.sock .*--skip-networking --mysqlx=OFF"
 [ "$(mode "$home/netra")" = 700 ] || fail "folder netra harus 700"
-has "$work/sql" 'CREATE TABLE password_links'
+has "$work/sql" 'CREATE TABLE IF NOT EXISTS password_links'
 has "$work/catatan" 'netra-server invite --name Pemilik --email pemilik@contoh.test'
 has "$work/catatan" 'netra-server serve'
 has "$work/lingkungan" "DB_DSN=root@unix($home/netra/db.sock)/netra"
@@ -80,6 +80,12 @@ PALSU_SEDANG_JALAN=ya PALSU_DB_JALAN=ya jalan || fail "cadangan"
 [ "$(ls "$home/netra/cadangan" | wc -l)" -eq 7 ] || fail "cadangan lama tidak dibuang"
 [ ! -e "$home/netra/cadangan/netra-20200101.sql.gz" ] || fail "yang tertua harus dibuang"
 echo "ok - aman dipanggil tiap menit"
+
+# Server dinyalakan lagi sesudah diperbarui: skema dimuat ulang agar tabel baru ikut ada.
+: >"$work/sql"
+jalan || fail "jalan sesudah diperbarui"
+has "$work/sql" 'CREATE TABLE IF NOT EXISTS camera_groups'
+echo "ok - tabel baru dibuat saat server dinyalakan"
 
 # Kirim ulang: pengaturan dan sandi tetap, crontab tidak bertambah, server lama dimatikan.
 : >"$work/catatan"

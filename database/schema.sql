@@ -1,8 +1,9 @@
--- Skema. Dimuat ke database kosong yang sudah dipilih:
+-- Skema. Dimuat ke database yang sudah dipilih:
 --   mariadb cctv_platform < database/schema.sql
+-- Aman diulang: hanya tabel yang belum ada yang dibuat. Kolom tabel lama tidak diubah.
 -- Semua waktu disimpan dalam UTC.
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id             BIGINT AUTO_INCREMENT PRIMARY KEY,
     name           VARCHAR(120) NOT NULL,
     email          VARCHAR(191) NOT NULL UNIQUE,
@@ -12,7 +13,7 @@ CREATE TABLE users (
     created_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE sessions (
+CREATE TABLE IF NOT EXISTS sessions (
     id           BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id      BIGINT       NOT NULL,
     token_hash   BINARY(32)   NOT NULL UNIQUE,
@@ -24,14 +25,14 @@ CREATE TABLE sessions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Link sekali pakai untuk membuat kata sandi; satu yang berlaku per user.
-CREATE TABLE password_links (
+CREATE TABLE IF NOT EXISTS password_links (
     user_id    BIGINT      NOT NULL PRIMARY KEY,
     token_hash BINARY(32)  NOT NULL UNIQUE,
     expires_at DATETIME(3) NOT NULL,
     CONSTRAINT fk_password_links_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE workspaces (
+CREATE TABLE IF NOT EXISTS workspaces (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY,
     slug          VARCHAR(100) NOT NULL UNIQUE,
     name          VARCHAR(150) NOT NULL,
@@ -42,7 +43,7 @@ CREATE TABLE workspaces (
     UNIQUE KEY uk_wireguard_ip (wireguard_ip)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE cameras (
+CREATE TABLE IF NOT EXISTS cameras (
     id           BIGINT AUTO_INCREMENT PRIMARY KEY,
     workspace_id BIGINT       NOT NULL,
     camera_code  VARCHAR(100) NOT NULL,
@@ -58,14 +59,14 @@ CREATE TABLE cameras (
     CONSTRAINT fk_cameras_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE node_status (
+CREATE TABLE IF NOT EXISTS node_status (
     workspace_id BIGINT      NOT NULL PRIMARY KEY,
     last_seen_at DATETIME(3) NOT NULL,
     data         JSON        NOT NULL,
     CONSTRAINT fk_node_status_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE recordings (
+CREATE TABLE IF NOT EXISTS recordings (
     id             BIGINT AUTO_INCREMENT PRIMARY KEY,
     segment_uid    CHAR(32)     NOT NULL UNIQUE,
     camera_id      BIGINT       NOT NULL,
@@ -82,7 +83,7 @@ CREATE TABLE recordings (
     CONSTRAINT fk_recordings_camera FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE workspace_permissions (
+CREATE TABLE IF NOT EXISTS workspace_permissions (
     user_id      BIGINT NOT NULL,
     workspace_id BIGINT NOT NULL,
     role         ENUM('admin','viewer') NOT NULL,
@@ -92,7 +93,7 @@ CREATE TABLE workspace_permissions (
     CONSTRAINT fk_wp_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE camera_permissions (
+CREATE TABLE IF NOT EXISTS camera_permissions (
     user_id      BIGINT NOT NULL,
     camera_id    BIGINT NOT NULL,
     can_download TINYINT(1) NOT NULL DEFAULT 0,
@@ -102,10 +103,34 @@ CREATE TABLE camera_permissions (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Peringatan Telegram yang sedang berlaku, supaya satu kejadian hanya dikirim sekali.
-CREATE TABLE alerts (
+CREATE TABLE IF NOT EXISTS alerts (
     kind    VARCHAR(16) NOT NULL,
     subject BIGINT      NOT NULL, -- id gedung atau kamera; 0 untuk Drive
     value   BIGINT      NOT NULL,
     at      DATETIME(3) NOT NULL,
     PRIMARY KEY (kind, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Kelompok kamera: daftar kamera dari gedung mana saja, dibagikan sekaligus.
+CREATE TABLE IF NOT EXISTS camera_groups (
+    id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(150) NOT NULL UNIQUE,
+    created_at DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS camera_group_members (
+    group_id  BIGINT NOT NULL,
+    camera_id BIGINT NOT NULL,
+    PRIMARY KEY (group_id, camera_id),
+    CONSTRAINT fk_cgm_group FOREIGN KEY (group_id) REFERENCES camera_groups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cgm_camera FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS group_permissions (
+    user_id      BIGINT NOT NULL,
+    group_id     BIGINT NOT NULL,
+    can_download TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, group_id),
+    CONSTRAINT fk_gp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_gp_group FOREIGN KEY (group_id) REFERENCES camera_groups(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -204,6 +204,10 @@ func TestEveryRouteGuarded(t *testing.T) {
 		"POST /api/workspaces/{id}/cameras":    {id("/api/workspaces/%d/cameras", w.a), empty, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
 		"PATCH /api/cameras/{id}":              {id("/api/cameras/%d", w.a1), noName, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
 		"DELETE /api/cameras/{id}":             {id("/api/cameras/%d", w.a1), nil, [8]int{401, 200, 200, 403, 403, 403, 404, 403}}, // punya rekaman: nonaktif saja
+		"GET /api/groups":                      {"/api/groups", nil, everyone},
+		"POST /api/groups":                     {"/api/groups", empty, rootOnly(400)},
+		"PATCH /api/groups/{id}":               {"/api/groups/999999", empty, rootOnly(404)},
+		"DELETE /api/groups/{id}":              {"/api/groups/999999", nil, rootOnly(404)},
 		"GET /api/permissions":                 {"/api/permissions", nil, [8]int{401, 200, 200, 403, 403, 403, 200, 403}},
 		"PUT /api/permissions":                 {"/api/permissions", map[string]any{"email": "tidak-ada@contoh.id", "workspace_id": w.a, "role": "viewer"}, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},
 		"DELETE /api/permissions":              {id("/api/permissions?user_id=999999&workspace_id=%d", w.a), nil, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},

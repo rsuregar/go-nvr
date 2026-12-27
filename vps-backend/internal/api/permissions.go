@@ -44,6 +44,38 @@ func (s *Server) managedTarget(w http.ResponseWriter, r *http.Request, workspace
 	return t, true
 }
 
+// managedGroup: kelompok berisi kamera lintas gedung, jadi hanya Super Admin yang membagikannya.
+// Hak diperiksa sebelum kelompoknya dicari. false berarti balasan sudah dikirim.
+func (s *Server) managedGroup(w http.ResponseWriter, r *http.Request, group, workspace, camera int64) bool {
+	if workspace != 0 || camera != 0 {
+		fail(w, http.StatusBadRequest, "invalid_request")
+		return false
+	}
+	if !current(r).grants.Root() {
+		fail(w, http.StatusForbidden, "forbidden")
+		return false
+	}
+	if err := s.Store.GroupExists(r.Context(), group); err != nil {
+		failErr(w, r, err)
+		return false
+	}
+	return true
+}
+
+// userByEmail membalas sendiri bila akunnya tidak ada.
+func (s *Server) userByEmail(w http.ResponseWriter, r *http.Request, email string) (store.User, bool) {
+	u, err := s.Store.UserByEmail(r.Context(), strings.ToLower(strings.TrimSpace(email)))
+	if errors.Is(err, store.ErrNotFound) {
+		fail(w, http.StatusNotFound, "user_not_found")
+		return u, false
+	}
+	if err != nil {
+		failErr(w, r, err)
+		return u, false
+	}
+	return u, true
+}
+
 // adminRow berarti user itu admin gedung tersebut; hanya Super Admin yang boleh mengubahnya.
 func (s *Server) adminRow(r *http.Request, user int64, t permissionTarget) (bool, error) {
 	if t.camera > 0 {
@@ -66,7 +98,10 @@ func (s *Server) permissions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []store.Permission{}
 	for _, p := range list {
-		if g.Manage(p.WorkspaceID) {
+		if p.GroupID != 0 && !g.Root() {
+			continue
+		}
+		if p.GroupID != 0 || g.Manage(p.WorkspaceID) {
 			out = append(out, p)
 		}
 	}
@@ -78,10 +113,15 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request) {
 		Email       string `json:"email"`
 		WorkspaceID int64  `json:"workspace_id"`
 		CameraID    int64  `json:"camera_id"`
+		GroupID     int64  `json:"group_id"`
 		Role        string `json:"role"`
 		CanDownload bool   `json:"can_download"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.GroupID > 0 {
+		s.setGroupPermission(w, r, in.Email, in.GroupID, in.WorkspaceID, in.CameraID, in.CanDownload)
 		return
 	}
 	t, ok := s.managedTarget(w, r, in.WorkspaceID, in.CameraID)
@@ -98,15 +138,11 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Email dicari setelah hak diperiksa, agar tidak bisa dipakai menebak siapa yang terdaftar.
-	u, err := s.Store.UserByEmail(r.Context(), strings.ToLower(strings.TrimSpace(in.Email)))
-	if errors.Is(err, store.ErrNotFound) {
-		fail(w, http.StatusNotFound, "user_not_found")
+	u, ok := s.userByEmail(w, r, in.Email)
+	if !ok {
 		return
 	}
-	var admin bool
-	if err == nil {
-		admin, err = s.adminRow(r, u.ID, t)
-	}
+	admin, err := s.adminRow(r, u.ID, t)
 	if err != nil {
 		failErr(w, r, err)
 		return
@@ -128,10 +164,38 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) setGroupPermission(w http.ResponseWriter, r *http.Request, email string, group, workspace, camera int64, download bool) {
+	if !s.managedGroup(w, r, group, workspace, camera) {
+		return
+	}
+	u, ok := s.userByEmail(w, r, email)
+	if !ok {
+		return
+	}
+	if err := s.Store.SetGroupPermission(r.Context(), u.ID, group, download); err != nil {
+		failErr(w, r, err)
+		return
+	}
+	s.kickViewers()
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) deletePermission(w http.ResponseWriter, r *http.Request) {
 	number := func(name string) int64 {
 		n, _ := strconv.ParseInt(r.URL.Query().Get(name), 10, 64)
 		return n
+	}
+	if group := number("group_id"); group > 0 {
+		if !s.managedGroup(w, r, group, number("workspace_id"), number("camera_id")) {
+			return
+		}
+		if err := s.Store.DeleteGroupPermission(r.Context(), number("user_id"), group); err != nil {
+			failErr(w, r, err)
+			return
+		}
+		s.kickViewers()
+		w.WriteHeader(http.StatusNoContent)
+		return
 	}
 	t, ok := s.managedTarget(w, r, number("workspace_id"), number("camera_id"))
 	if !ok {

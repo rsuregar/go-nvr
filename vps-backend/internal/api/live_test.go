@@ -149,6 +149,12 @@ func TestKickViewers(t *testing.T) {
 	must(t, err)
 	check("beri izin", "PUT", "/api/permissions", map[string]any{"email": "tamu@contoh.id", "camera_id": w.a1}, super)
 	check("cabut izin", "DELETE", fmt.Sprintf("/api/permissions?user_id=%d&camera_id=%d", guest, w.a1), nil, super)
+	group := w.addGroup("Parkir", w.a1)
+	path := fmt.Sprintf("/api/groups/%d", group)
+	check("beri izin kelompok", "PUT", "/api/permissions", map[string]any{"email": "tamu@contoh.id", "group_id": group}, super)
+	check("cabut izin kelompok", "DELETE", fmt.Sprintf("/api/permissions?user_id=%d&group_id=%d", guest, group), nil, super)
+	check("ubah isi kelompok", "PATCH", path, map[string]any{"camera_ids": []int64{}}, super)
+	check("hapus kelompok", "DELETE", path, nil, super)
 	check("ubah user", "PATCH", fmt.Sprintf("/api/users/%d", guest), map[string]any{"disabled": true}, super)
 	check("hapus user", "DELETE", fmt.Sprintf("/api/users/%d", guest), nil, super)
 
