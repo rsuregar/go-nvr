@@ -166,9 +166,31 @@ func TestSkipsFileBeingWritten(t *testing.T) {
 	e.active = true
 	old := e.segment("20261227T030000Z.mp4", "libx264", time.Minute)
 	current := e.segment("20261227T030500Z.mp4", "libx264", 0)
+	e.scan(0, 0) // belum tahu apakah masih ditulis
 	e.scan(1, 0)
 	if present(old) || !present(current) {
 		t.Fatal("yang diproses harus hanya yang lama")
+	}
+}
+
+// Jam STB mundur: file lama tampak "terbaru", padahal yang sedang ditulis file lain.
+func TestClockStepBackKeepsLiveFile(t *testing.T) {
+	e := newEnv(t)
+	e.active = true
+	e.segment("20261227T030000Z.mp4", "libx264", -time.Hour)
+	live := e.segment("20261227T030500Z.mp4", "libx264", time.Minute)
+	e.scan(0, 0)
+	f, err := os.OpenFile(live, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Write([]byte("masih ditulis"))
+	f.Close()
+	at := time.Now().Add(-time.Minute)
+	os.Chtimes(live, at, at)
+	e.scan(0, 0)
+	if !present(live) {
+		t.Fatal("rekaman yang sedang ditulis hilang")
 	}
 }
 

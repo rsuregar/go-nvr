@@ -33,6 +33,13 @@ type Finalizer struct {
 	FFmpeg, FFprobe, RecDir, OutboxDir, BadDir string
 	Grace                                      time.Duration // nol berarti 60 detik
 	IsActive                                   func(runDir string) bool
+
+	seen map[string]stamp // isi folder aktif pada putaran sebelumnya
+}
+
+type stamp struct {
+	size    int64
+	modTime time.Time
 }
 
 // Ekstensi dibuang dulu: "4" di ".mp4" berarti menit bagi paket time.
@@ -60,6 +67,8 @@ func (f *Finalizer) ScanOnce(ctx context.Context) (done, bad int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	previous := f.seen
+	f.seen = map[string]stamp{}
 	for _, run := range runs {
 		info, err := os.Stat(run)
 		if err != nil || !info.IsDir() {
@@ -75,17 +84,27 @@ func (f *Finalizer) ScanOnce(ctx context.Context) (done, bad int, err error) {
 			return done, bad, err
 		}
 		var files []os.FileInfo
+		var changed []bool // folder aktif: file yang belum terbukti diam sejak putaran lalu
 		newest := 0
 		for _, e := range entries {
 			if fi, err := e.Info(); err == nil && filepath.Ext(e.Name()) == ".mp4" {
 				files = append(files, fi)
+				if active {
+					path := filepath.Join(run, fi.Name())
+					now := stamp{fi.Size(), fi.ModTime()}
+					last, known := previous[path]
+					changed = append(changed, !known || last.size != now.size || !last.modTime.Equal(now.modTime))
+					f.seen[path] = now
+				}
 				if !fi.ModTime().Before(files[newest].ModTime()) {
 					newest = len(files) - 1
 				}
 			}
 		}
 		for i, fi := range files {
-			if (active && i == newest) || (!active && time.Since(fi.ModTime()) < grace) {
+			// Di folder aktif, jam yang mundur bisa membuat file lama tampak terbaru. Karena itu file
+			// juga harus diam selama satu putaran sebelum dianggap selesai.
+			if (active && (i == newest || changed[i])) || (!active && time.Since(fi.ModTime()) < grace) {
 				continue
 			}
 			src := filepath.Join(run, fi.Name())
