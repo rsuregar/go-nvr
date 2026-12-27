@@ -209,11 +209,13 @@ func TestEveryRouteGuarded(t *testing.T) {
 		"GET /api/cameras/{id}/recordings":     {id("/api/cameras/%d/recordings", w.a1) + day, nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
 		"GET /api/recordings/{id}/stream":      {streamURL(w.rec), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
 		"GET /api/recordings/{id}/download":    {id("/api/recordings/%d/download", w.rec), nil, [8]int{401, 200, 200, 403, 200, 403, 404, 403}},
-		"GET /api/live/auth":                   {"/api/live/auth", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 404}}, // tanpa alamat asal
+		"GET /api/cameras/{id}/clip":           {id("/api/cameras/%d/clip", w.a1), nil, [8]int{401, 400, 400, 403, 400, 403, 404, 403}}, // tanpa jam: 400
+		"GET /api/live/auth":                   {"/api/live/auth", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 404}},                 // tanpa alamat asal
 	}
 	// Login dan logout terbuka; /api/edge memakai kunci STB, diuji terpisah.
 	open := map[string]bool{"POST /api/auth/login": true, "POST /api/auth/logout": true,
-		"POST /api/live/mediamtx-auth": true} // hanya dari mesin ini: TestMediaMTXAuth
+		"POST /api/live/mediamtx-auth": true, // hanya dari mesin ini: TestMediaMTXAuth
+		"GET /healthz":                 true}
 	for _, r := range w.srv.routes() {
 		if open[r.pattern] || strings.Contains(r.pattern, " /api/edge/") {
 			continue

@@ -12,15 +12,16 @@ function offsetAt(ms, timeZone) {
   return wall - Math.floor(ms / 1000) * 1000;
 }
 
-function midnight(year, month, day, timeZone) {
-  const wall = Date.UTC(year, month - 1, day);
+// Saat ketika jam dinding di zona itu menunjukkan tanggal dan detik sejak tengah malam ini.
+export function instant(year, month, day, seconds, timeZone) {
+  const wall = Date.UTC(year, month - 1, day, 0, 0, seconds);
   const first = wall - offsetAt(wall, timeZone);
   return new Date(wall - offsetAt(first, timeZone)); // koreksi kedua untuk hari pergantian jam
 }
 
 export function dayRange(dateStr, timeZone) {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return { from: midnight(y, m, d, timeZone), to: midnight(y, m, d + 1, timeZone) };
+  return { from: instant(y, m, d, 0, timeZone), to: instant(y, m, d + 1, 0, timeZone) };
 }
 
 const startOf = (s) => Date.parse(s.started_at);

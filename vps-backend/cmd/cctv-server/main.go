@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/term"
 
+	"github.com/rsuregar/go-nvr/vps-backend/internal/alert"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/api"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
@@ -30,13 +31,14 @@ var commands = map[string]func(ctx context.Context, args []string) error{
 	"create-admin": createAdmin,
 	"drive-login":  driveLogin,
 	"drive-check":  driveCheck,
+	"alert-test":   alertTest,
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "pakai: cctv-server <serve|create-admin|drive-login|drive-check> [opsi]")
+		fmt.Fprintln(os.Stderr, "pakai: cctv-server <serve|create-admin|drive-login|drive-check|alert-test> [opsi]")
 		os.Exit(2)
 	}
 	if err := commands[os.Args[1]](ctx, os.Args[2:]); err != nil {
@@ -68,6 +70,11 @@ func serve(ctx context.Context, _ []string) error {
 		return err
 	}
 	go runRetention(ctx, &retention.Job{Store: s, Drive: dc, Days: cfg.RetentionDays, Now: time.Now})
+	if cfg.TelegramToken != "" {
+		go runAlerts(ctx, &alert.Job{Store: s, Drive: dc, Send: alert.Telegram(cfg.TelegramAPI, cfg.TelegramToken, cfg.TelegramChatID), Now: time.Now})
+	} else {
+		slog.Warn("TELEGRAM_TOKEN belum diisi: tidak ada peringatan")
+	}
 	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now}).Handler()
 	if cfg.WebDir != "" {
 		handler = api.WithWeb(handler, cfg.WebDir)
@@ -109,6 +116,37 @@ func runRetention(ctx context.Context, job *retention.Job) {
 		case <-tick.C:
 		}
 	}
+}
+
+// runAlerts memeriksa tiap menit. Putaran pertama ditunda supaya STB sempat mengirim heartbeat:
+// sesudah server mati, semua catatan tampak basi.
+func runAlerts(ctx context.Context, job *alert.Job) {
+	wait := time.NewTimer(3 * time.Minute)
+	defer wait.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wait.C:
+		}
+		if err := job.Run(ctx); err != nil && ctx.Err() == nil {
+			slog.Error("peringatan gagal", "err", err)
+		}
+		wait.Reset(time.Minute)
+	}
+}
+
+// alertTest mengirim satu pesan untuk memastikan token dan chat benar.
+func alertTest(ctx context.Context, _ []string) error {
+	cfg := config.Read()
+	if cfg.TelegramToken == "" || cfg.TelegramChatID == "" {
+		return errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID belum diisi")
+	}
+	err := alert.Telegram(cfg.TelegramAPI, cfg.TelegramToken, cfg.TelegramChatID)(ctx, "Tes peringatan CCTV berhasil.")
+	if err == nil {
+		fmt.Println("pesan terkirim")
+	}
+	return err
 }
 
 func createAdmin(ctx context.Context, args []string) error {

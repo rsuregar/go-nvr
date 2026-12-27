@@ -13,6 +13,8 @@ import (
 // MaxRetentionDays menolak angka "jangan pernah hapus": angka raksasa meluap dan menghapus semuanya.
 const MaxRetentionDays = 3650
 
+const telegramAPI = "https://api.telegram.org"
+
 type Config struct {
 	DBDSN           string
 	ListenAddr      string
@@ -25,6 +27,10 @@ type Config struct {
 	RetentionDays   int
 	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
 	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
+
+	TelegramToken  string // kosong berarti tanpa peringatan
+	TelegramChatID string
+	TelegramAPI    string
 }
 
 // Load membaca pengaturan dan mewajibkan database.
@@ -44,6 +50,13 @@ func Load() (Config, error) {
 	}
 	if c.MediaMTXAPI != "" && !isLoopback(c.MediaMTXAPI) {
 		return c, errors.New("MEDIAMTX_API hanya boleh ke mesin ini")
+	}
+	if (c.TelegramToken == "") != (c.TelegramChatID == "") {
+		return c, errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID harus diisi keduanya")
+	}
+	// Token ikut di alamat: selain Telegram asli hanya boleh ke mesin ini (untuk tes).
+	if c.TelegramAPI != telegramAPI && !isLoopback(c.TelegramAPI) {
+		return c, errors.New("TELEGRAM_API hanya boleh ke mesin ini")
 	}
 	// Salah ketik tidak boleh berubah menjadi penghapusan: tolak, jangan menebak.
 	days, err := strconv.Atoi(env("RETENTION_DAYS", "30"))
@@ -67,6 +80,9 @@ func Read() Config {
 		DriveFakeURL:    os.Getenv("DRIVE_FAKE_URL"),
 		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
 		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
+		TelegramToken:   os.Getenv("TELEGRAM_TOKEN"),
+		TelegramChatID:  os.Getenv("TELEGRAM_CHAT_ID"),
+		TelegramAPI:     env("TELEGRAM_API", telegramAPI),
 	}
 }
 

@@ -1,5 +1,6 @@
 import { dayRange, layout, segmentAt, nextSegment } from './timeline.js';
-import { $, api, element, statusBadge, handleUnauthorized, Unauthorized } from './ui.js';
+import { CLIP_LENGTHS, wallTime, timeOfDay, clipURL, clipName, clipNotice, clipFailure } from './clip.js';
+import { $, api, element, formDialog, statusBadge, handleUnauthorized, Unauthorized } from './ui.js';
 import { loadManage } from './manage.js';
 import { loadDevices } from './devices.js';
 import { setCameras, showLive, focusCamera } from './live.js';
@@ -204,6 +205,7 @@ function render() {
 function stop() {
   state.index = -1;
   $('download').hidden = true;
+  $('clip').hidden = true;
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -227,6 +229,7 @@ function play(index, offsetSec, autoplay = true) {
   }
   state.index = index;
   $('download').hidden = !state.camera.can_download;
+  $('clip').hidden = !state.camera.can_download;
   $('download').href = `/api/recordings/${segment.id}/download`;
   video.src = `/api/recordings/${segment.id}/stream`;
   video.onloadedmetadata = seek; // satu penanda saja: pilihan terakhir yang berlaku
@@ -256,6 +259,37 @@ function showPosition() {
   $('cursor').style.left = `${fraction * 100}%`;
   $('timeline').setAttribute('aria-valuenow', String(Math.round(fraction * 86400)));
   $('timeline').setAttribute('aria-valuetext', clock);
+}
+
+// ---- klip kejadian ----
+
+$('clip').addEventListener('click', () => {
+  const { id, workspace } = state.camera;
+  const date = $('date').value;
+  const zone = workspace.timezone;
+  // Potongan pertama bisa mulai sebelum tengah malam: kolom jam tetap di tanggal ini.
+  const at = Math.max(position(), state.day.from);
+  video.pause();
+  formDialog('Unduh klip', [
+    { name: 'time', label: 'Mulai jam', type: 'time', step: 1, value: timeOfDay(at, zone), required: true },
+    { name: 'length', label: 'Lama', options: CLIP_LENGTHS, value: '60' },
+  ], ({ time, length }) => saveClip(clipURL(id, wallTime(date, time, zone), length)), { action: 'Unduh' });
+});
+
+async function saveClip(url) {
+  const res = await fetch(url, { credentials: 'same-origin' }).catch(() => null);
+  if (res?.status === 401) {
+    showLogin();
+    throw new Unauthorized();
+  }
+  if (!res?.ok) throw new Error(clipFailure((await res?.json().catch(() => null))?.error));
+  const link = element('a', '');
+  link.href = URL.createObjectURL(await res.blob());
+  link.download = clipName(res.headers.get('Content-Disposition'));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  const notice = clipNotice(res.headers.get('X-Clip-Gap-Seconds'));
+  if (notice) $('status').textContent = notice;
 }
 
 video.addEventListener('timeupdate', showPosition);

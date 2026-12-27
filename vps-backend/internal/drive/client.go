@@ -219,7 +219,11 @@ func (c *Client) send(req *http.Request) (*http.Response, error) {
 		return nil, ErrNotFound
 	}
 	msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-	return nil, fmt.Errorf("drive: %s %s: %d %s", req.Method, req.URL.Path, res.StatusCode, bytes.TrimSpace(msg))
+	err = fmt.Errorf("drive: %s %s: %d %s", req.Method, req.URL.Path, res.StatusCode, bytes.TrimSpace(msg))
+	if res.StatusCode == http.StatusUnauthorized {
+		err = fmt.Errorf("%w: %w", ErrAuth, err)
+	}
+	return nil, err
 }
 
 func drain(res *http.Response) {

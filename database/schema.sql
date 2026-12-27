@@ -92,3 +92,12 @@ CREATE TABLE camera_permissions (
     CONSTRAINT fk_cp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     CONSTRAINT fk_cp_camera FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Peringatan Telegram yang sedang berlaku, supaya satu kejadian hanya dikirim sekali.
+CREATE TABLE alerts (
+    kind    VARCHAR(16) NOT NULL,
+    subject BIGINT      NOT NULL, -- id gedung atau kamera; 0 untuk Drive
+    value   BIGINT      NOT NULL,
+    at      DATETIME(3) NOT NULL,
+    PRIMARY KEY (kind, subject)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

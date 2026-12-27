@@ -179,7 +179,7 @@ func TestWebFiles(t *testing.T) {
 		w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Errorf("%s %v", w.Body, w.Header())
 	}
-	if get("/api/me").Body.String() != "api" || get("/tidak-ada").Code != 404 {
+	if get("/api/me").Body.String() != "api" || get("/healthz").Body.String() != "api" || get("/tidak-ada").Code != 404 {
 		t.Error("rute salah")
 	}
 }

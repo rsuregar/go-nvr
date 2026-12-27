@@ -2,12 +2,14 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
@@ -25,8 +27,10 @@ type Server struct {
 	Now   func() time.Time
 
 	LiveWait time.Duration // nol berarti liveWait
+	ClipDir  string        // folder sementara klip; kosong berarti folder sementara sistem
 
 	watched    watchers
+	clips      atomic.Int32 // klip yang sedang disusun
 	loginMu    sync.Mutex
 	emailLimit *auth.Limiter
 	ipLimit    *auth.Limiter
@@ -41,6 +45,7 @@ type route struct {
 // baris di tabel tes izin (TestEveryRouteGuarded).
 func (s *Server) routes() []route {
 	return []route{
+		{"GET /healthz", s.health},
 		{"POST /api/auth/login", s.login},
 		{"POST /api/auth/logout", s.logout},
 		{"GET /api/me", s.requireUser(s.me)},
@@ -67,6 +72,7 @@ func (s *Server) routes() []route {
 		{"GET /api/cameras/{id}/recordings", s.requireUser(s.recordings)},
 		{"GET /api/recordings/{id}/stream", s.requireUser(s.stream)},
 		{"GET /api/recordings/{id}/download", s.requireUser(s.download)},
+		{"GET /api/cameras/{id}/clip", s.requireUser(s.clip)},
 		{"GET /api/live/auth", s.requireUser(s.liveAuth)},
 		{"POST /api/live/mediamtx-auth", s.mediaMTXAuth},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
@@ -93,6 +99,18 @@ func (s *Server) Handler() http.Handler {
 		fail(w, http.StatusForbidden, "cross_origin")
 	}))
 	return csrf.Handler(mux)
+}
+
+// health dipakai pemantau luar: jawaban berarti server hidup dan database bisa dihubungi.
+func (s *Server) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	if err := s.Store.Ping(ctx); err != nil {
+		slog.Error("database tidak menjawab", "err", err)
+		fail(w, http.StatusServiceUnavailable, "database_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

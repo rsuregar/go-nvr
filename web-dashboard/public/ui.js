@@ -91,6 +91,7 @@ export function formDialog(title, fields, submit, { onInput, action = 'Simpan' }
     if (field.type === 'checkbox') input.checked = !!field.value;
     else if (field.value !== undefined) input.value = field.value;
     input.required = !!field.required;
+    if (field.step) input.step = field.step;
     input.autocomplete = field.type === 'password' ? 'new-password' : 'off';
     if (field.type === 'checkbox') label.append(input, field.label);
     else label.append(field.label, input);

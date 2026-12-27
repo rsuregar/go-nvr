@@ -177,7 +177,7 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, rec store.Recordin
 func WithWeb(api http.Handler, dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
 			api.ServeHTTP(w, r)
 			return
 		}
