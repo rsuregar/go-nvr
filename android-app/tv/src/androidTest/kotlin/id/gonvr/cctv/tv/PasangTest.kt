@@ -1,6 +1,6 @@
 package id.gonvr.cctv.tv
 
-import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -54,7 +54,9 @@ class PasangTest {
         Thread.sleep(1500)
         val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use {
-            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+            // screencap, bukan takeScreenshot(): yang itu mengembalikan null di emulator tanpa GPU.
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p"))
+                .use { png -> png.copyTo(it) }
         }
     }
 

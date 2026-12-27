@@ -1,6 +1,6 @@
 package id.gonvr.cctv
 
-import android.graphics.Bitmap
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
@@ -27,14 +27,16 @@ class AlurTest {
     private fun arg(name: String) = requireNotNull(args.getString(name)) { "argumen $name wajib" }
 
     private fun await(matcher: SemanticsMatcher, seconds: Int = 60) {
-        app.waitUntil(seconds * 1000L) { app.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        app.waitUntil(seconds * 1000L) { app.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun shot(name: String) {
         Thread.sleep(1500)
         val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use {
-            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+            // screencap, bukan takeScreenshot(): yang itu mengembalikan null di emulator tanpa GPU.
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p"))
+                .use { png -> png.copyTo(it) }
         }
     }
 
