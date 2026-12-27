@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -77,6 +78,21 @@ func TestPairingExpires(t *testing.T) {
 	w.want(w.approve("super", waiting.UserCode), 404, `{"error":"invalid_pair_code"}`)
 	w.want(w.claim(waiting.DeviceCode), 404, `{"error":"not_found"}`)
 	w.want(w.claim(approved.DeviceCode), 404, `{"error":"not_found"}`)
+}
+
+// Memutus semua perangkat (ganti sandi, nonaktifkan) juga membatalkan TV yang belum mengambil token.
+func TestPairingDroppedWithSessions(t *testing.T) {
+	w := newWorld(t)
+	for role, change := range map[string]map[string]any{"viewerA": {"password": "sandi-baru-panjang-1"}, "unduhA": {"disabled": true}} {
+		p := w.startPairing(t)
+		w.want(w.approve(role, p.UserCode), 204, "")
+		w.want(w.do("PATCH", fmt.Sprintf("/api/users/%d", w.ids[role]), change, w.as["super"]), 204, "")
+		w.want(w.claim(p.DeviceCode), 404, `{"error":"not_found"}`)
+	}
+	p := w.startPairing(t)
+	w.want(w.approve("kameraA1", p.UserCode), 204, "")
+	w.want(w.do("DELETE", fmt.Sprintf("/api/users/%d", w.ids["kameraA1"]), nil, w.as["super"]), 204, "")
+	w.want(w.claim(p.DeviceCode), 404, `{"error":"not_found"}`)
 }
 
 func TestPairingLimits(t *testing.T) {

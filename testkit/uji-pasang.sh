@@ -28,13 +28,13 @@ stub ip 'echo "${PALSU_WG-    inet 10.10.0.1/24 scope global wg0}"'
 stub ffmpeg 'echo "ffmpeg version ${PALSU_FFMPEG:-6.1.1} Copyright"'
 stub findmnt 'case "$*" in *FSTYPE*) echo "${PALSU_FS:-ext4}" ;; *) echo "${PALSU_MOUNT:-/mnt/storage}" ;; esac'
 # -e: perintah ada di argumen; tanpa -e: skema lewat stdin.
-stub mariadb "case \"\$*\" in *'SHOW TABLES'*) cat \"$work/tabel\" 2>/dev/null || true ;; *' -e '* | '-e '*) echo \"\$*\" >>\"$work/sql\" ;; *) cat >>\"$work/sql\" ;; esac"
+stub mariadb "echo mariadb \\$* >>\"$work/catatan\"; case \"\$*\" in *'SHOW TABLES'*) cat \"$work/tabel\" 2>/dev/null || true ;; *' -e '* | '-e '*) echo \"\$*\" >>\"$work/sql\" ;; *) cat >>\"$work/sql\" ;; esac"
 stub curl "out=
 url=
 while [ \$# -gt 0 ]; do case \$1 in -o) out=\$2; shift ;; http*) url=\$1 ;; esac; shift; done
 echo \"curl \$url\" >>\"$work/catatan\"
 case \$url in
-*checksums.sha256) (cd \"$work\" && shasum -a 256 mediamtx_*_linux_amd64.tar.gz | sed \"s/^\${PALSU_SUM:-}/000000/\") >\"\$out\" ;;
+*checksums.sha256) (cd \"$work\" && shasum -b -a 256 mediamtx_*_linux_amd64.tar.gz | sed \"s/^\${PALSU_SUM:-}/000000/\") >\"\$out\" ;;
 *) tar -czf \"$work/\${url##*/}\" -C \"$work/mtx\" mediamtx && cp \"$work/\${url##*/}\" \"\$out\" ;;
 esac"
 export PATH="$stubs:$PATH"
@@ -52,7 +52,12 @@ says "wg0"
 ! PALSU_SUM=[0-9a-f]\\{6\\} vps cctv.contoh.sch.id || fail "MediaMTX dengan checksum salah harus ditolak"
 [ ! -e "$work/vps/opt/cctv/mediamtx" ] || fail "MediaMTX salah ikut terpasang"
 
-vps cctv.contoh.sch.id || { cat "$work/keluaran"; fail "pasang VPS"; }
+# Root dengan umask ketat tidak boleh membuat program tidak terbaca akun layanan.
+(umask 077 && vps cctv.contoh.sch.id) || { cat "$work/keluaran"; fail "pasang VPS"; }
+[ "$(mode "$work/vps/opt/cctv")" = 755 ] || fail "/opt/cctv harus terbaca: $(mode "$work/vps/opt/cctv")"
+has "$work/catatan" 'useradd --system --user-group'
+[ "$(grep -n -m1 'enable --now mariadb' "$work/catatan" | cut -d: -f1)" -lt "$(grep -n -m1 '^mariadb ' "$work/catatan" | cut -d: -f1)" ] ||
+  fail "MariaDB harus menyala sebelum dipakai"
 for f in opt/cctv/cctv-server opt/cctv/mediamtx opt/cctv/web/index.html etc/cctv/mediamtx.yml etc/caddy/Caddyfile \
   etc/systemd/system/cctv-server.service etc/systemd/system/mediamtx.service usr/local/bin/cctv; do
   [ -e "$work/vps/$f" ] || fail "tidak terpasang: $f"
@@ -90,7 +95,10 @@ says "HDD"
 says "FFmpeg 5"
 ! printf '%s\n' http://cctv.contoh.sch.id KUNCI | stb /mnt/storage/cctv || fail "server tanpa https harus ditolak"
 
-input | PALSU_ARCH=aarch64 stb /mnt/storage/cctv || { cat "$work/keluaran"; fail "pasang STB"; }
+(umask 077 && input | PALSU_ARCH=aarch64 stb /mnt/storage/cctv) || { cat "$work/keluaran"; fail "pasang STB"; }
+for d in "$work/stb/mnt" "$work/stb/mnt/storage" "$work/stb/opt/cctv"; do
+  [ "$(mode "$d")" = 755 ] || fail "$d harus bisa dilewati akun agen: $(mode "$d")"
+done
 [ "$(cat "$work/stb/opt/cctv/cctv-agent")" = cctv-agent-arm64 ] || fail "biner STB salah arsitektur"
 cfg=$work/stb/etc/cctv-agent/config.json
 [ "$(mode "$cfg")" = 600 ] || fail "config.json harus 600: $(mode "$cfg")"

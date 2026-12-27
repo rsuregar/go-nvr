@@ -6,6 +6,7 @@
 #
 # WireGuard (wg0 = 10.10.0.1) harus sudah menyala. Lihat docs/panduan-pasang.md.
 set -euo pipefail
+umask 022 # akun layanan harus bisa membaca yang dipasang, apa pun umask root
 AKAR=${AKAR:-} # hanya untuk testkit/uji-pasang.sh
 pkg=$(cd "$(dirname "$0")/.." && pwd)
 mtx_version=v1.20.1
@@ -39,7 +40,7 @@ if [ "$(cat "$AKAR/opt/cctv/mediamtx.versi" 2>/dev/null || true)" != "$mtx_versi
   echo "$mtx_version" >"$AKAR/opt/cctv/mediamtx.versi"
 fi
 
-id -u cctv >/dev/null 2>&1 || useradd --system --home-dir /var/lib/cctv --shell /usr/sbin/nologin cctv
+id -u cctv >/dev/null 2>&1 || useradd --system --user-group --home-dir /var/lib/cctv --shell /usr/sbin/nologin cctv
 install -m 755 "$pkg/bin/cctv-server-amd64" "$AKAR/opt/cctv/cctv-server.baru"
 mv "$AKAR/opt/cctv/cctv-server.baru" "$AKAR/opt/cctv/cctv-server" # server lama boleh sedang jalan
 rm -rf "$AKAR/opt/cctv/web"
@@ -68,6 +69,7 @@ TMPDIR=/var/lib/cctv/tmp
 ENV
 fi
 
+systemctl enable --now mariadb
 mariadb -e "CREATE DATABASE IF NOT EXISTS cctv CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
   CREATE USER IF NOT EXISTS cctv@localhost IDENTIFIED VIA unix_socket;
   GRANT ALL PRIVILEGES ON cctv.* TO cctv@localhost;"
@@ -94,7 +96,6 @@ CLI
 chmod 755 "$AKAR/usr/local/bin/cctv"
 
 systemctl daemon-reload
-systemctl enable --now mariadb
 systemctl enable mediamtx cctv-server caddy
 systemctl restart mediamtx caddy
 

@@ -44,6 +44,18 @@ func (p *pairings) prune(now time.Time) {
 	}
 }
 
+// forget membatalkan pemasangan yang sudah disetujui akun ini tetapi belum diambil TV.
+// Dipanggil saat semua perangkat akun itu diputus.
+func (p *pairings) forget(userID int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for k, v := range p.byDevice {
+		if v.userID == userID {
+			delete(p.byDevice, k)
+		}
+	}
+}
+
 func newUserCode() string {
 	b := make([]byte, 8)
 	for i := range b {
@@ -82,7 +94,7 @@ func (s *Server) startPairing(w http.ResponseWriter, r *http.Request) {
 	if s.pairs.byDevice == nil {
 		s.pairs.byDevice = map[[32]byte]*pairing{}
 	}
-	s.pairs.byDevice[hash] = &pairing{userCode: userCode, device: strings.TrimSpace(in.DeviceName), expires: now.Add(pairLife)}
+	s.pairs.byDevice[hash] = &pairing{userCode: userCode, device: clip(strings.TrimSpace(in.DeviceName), maxDeviceName), expires: now.Add(pairLife)}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device_code": deviceCode, "user_code": userCode[:4] + "-" + userCode[4:],
 		"expires_in": int(pairLife / time.Second), "interval": pairInterval,
@@ -146,7 +158,7 @@ func (s *Server) claimPairing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, hash := auth.NewToken()
-	if err := s.Store.CreateSession(r.Context(), p.userID, hash, "tv", clip(p.device, maxDeviceName), now, now.Add(sessionLife["tv"])); err != nil {
+	if err := s.Store.CreateSession(r.Context(), p.userID, hash, "tv", p.device, now, now.Add(sessionLife["tv"])); err != nil {
 		failErr(w, r, err)
 		return
 	}

@@ -213,11 +213,11 @@ Uji dari VPS: `ping 10.10.0.11`. Sesudah tersambung, STB bisa diurus dari jauh l
 
 ## 5. Aplikasi HP dan TV
 
-APK dibangun di GitHub Actions, bukan di laptop.
+**Aplikasi belum pernah berhasil dibangun atau dicoba.** Kodenya ada di cabang `tahap-6-android`, dan APK-nya dibangun di GitHub Actions, bukan di laptop.
 
 1. Perbaiki tagihan GitHub (**Settings > Billing & plans**). Tanpa itu Actions menolak bekerja.
 2. Sekali saja, buat kunci tanda tangan: `deploy/buat-kunci-android.sh` (perlu Java dan `gh`). Simpan berkas kuncinya.
-3. Jalankan workflow **Android**. Unduh artefak `apk`, atau buat tag `v1.0.0` agar muncul di Releases.
+3. Dorong cabang itu (atau jalankan ulang workflow **Android** di tab Actions), lalu unduh artefak `apk`. Tag `v1.0.0` di cabang itu memunculkannya di Releases.
 
 Pasang APK `mobile` di HP dan APK `tv` di TV. Isi alamat server `https://cctv.sekolah.sch.id`.
 

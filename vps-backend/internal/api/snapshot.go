@@ -142,7 +142,9 @@ func (s *Server) takeSnapshot(ctx context.Context, rec store.Recording) ([]byte,
 
 	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	jpeg, err := exec.CommandContext(limited, "ffmpeg", "-nostdin", "-v", "error", "-i", path, "-frames:v", "1",
+	jpeg, err := exec.CommandContext(limited, "ffmpeg", "-nostdin", "-v", "error",
+		// Berkas berasal dari STB: hanya dibaca sebagai MP4, tanpa mengikuti isi yang menunjuk ke tempat lain.
+		"-protocol_whitelist", "file", "-f", "mp4", "-i", path, "-frames:v", "1",
 		"-vf", "scale='min(640,iw)':-2", "-pix_fmt", "yuvj420p", "-q:v", "5", "-f", "mjpeg", "pipe:1").Output()
 	if ctx.Err() != nil {
 		return nil, ctx.Err()

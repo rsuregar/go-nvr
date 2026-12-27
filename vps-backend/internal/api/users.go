@@ -142,6 +142,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		if self {
 			keep = c.session.ID
 		}
+		s.pairs.forget(u.ID)
 		if err := s.Store.DeleteUserSessions(r.Context(), u.ID, keep); err != nil {
 			failErr(w, r, err)
 			return
@@ -164,6 +165,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.pairs.forget(u.ID)
 	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }

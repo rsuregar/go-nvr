@@ -6,6 +6,7 @@
 # Folder data WAJIB berada di HDD/SSD eksternal yang sudah dipasang (mount) lewat /etc/fstab.
 # Alamat server dan kunci STB ditanyakan sekali; kunci tidak tampil di layar.
 set -euo pipefail
+umask 022 # akun layanan harus bisa membaca yang dipasang, apa pun umask root
 AKAR=${AKAR:-} # hanya untuk testkit/uji-pasang.sh
 pkg=$(cd "$(dirname "$0")/.." && pwd)
 die() { echo "gagal: $*" >&2; exit 1; }
@@ -45,7 +46,7 @@ if [ ! -f "$cfg" ]; then
     "${server%/}" "$key" "$data" >"$cfg")
 fi
 
-id -u cctv-agent >/dev/null 2>&1 || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin cctv-agent
+id -u cctv-agent >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin cctv-agent
 chown -R cctv-agent:cctv-agent "$AKAR/etc/cctv-agent" "$AKAR$data"
 chmod 700 "$AKAR$data"
 install -m 755 "$pkg/bin/cctv-agent-$arch" "$AKAR/opt/cctv/cctv-agent.baru"
