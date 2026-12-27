@@ -1,0 +1,80 @@
+package id.gonvr.cctv
+
+import android.graphics.Bitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Alur utama terhadap server uji: masuk, live, rekaman. Argumen: server, email, password. */
+@RunWith(AndroidJUnit4::class)
+class AlurTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val args = InstrumentationRegistry.getArguments()
+    private fun arg(name: String) = requireNotNull(args.getString(name)) { "argumen $name wajib" }
+
+    private fun await(matcher: SemanticsMatcher, seconds: Int = 60) {
+        app.waitUntil(seconds * 1000L) { app.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun shot(name: String) {
+        Thread.sleep(1500)
+        val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use {
+            instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    @Test fun masukLiveRekaman() {
+        app.onNodeWithTag("server").performTextClearance()
+        app.onNodeWithTag("server").performTextInput(arg("server"))
+        app.onNodeWithTag("email").performTextInput(arg("email"))
+        app.onNodeWithTag("password").performTextInput(arg("password"))
+        shot("1-masuk")
+        app.onNodeWithTag("login").performClick()
+
+        await(hasTestTag("camera-gerbang"))
+        shot("2-daftar")
+
+        // H.264 lalu H.265: keduanya harus sampai menampilkan gambar (H.265 boleh lewat _h264).
+        for (code in listOf("gerbang", "parkir")) {
+            app.onNodeWithTag("camera-$code").performClick()
+            await(hasTestTag("live-playing"), 90)
+            shot("3-live-$code")
+            app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            await(hasTestTag("camera-gerbang"))
+        }
+
+        app.onNodeWithTag("layout-4").performClick()
+        await(hasTestTag("live-playing"), 90)
+        shot("4-kisi")
+
+        app.onNodeWithText("Rekaman").performClick()
+        await(hasTestTag("segment-0"), 120)
+        await(
+            SemanticsMatcher("jam putar tampil") { node ->
+                node.config.getOrElseNullable(SemanticsProperties.TestTag) { null } == "rec-clock" &&
+                    node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.none { it.text.startsWith("--") } == true
+            },
+        )
+        shot("5-rekaman")
+
+        app.onNodeWithText("Akun").performClick()
+        shot("6-akun")
+        app.onNodeWithTag("logout").performClick()
+        await(hasTestTag("login"))
+    }
+}
