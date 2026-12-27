@@ -169,6 +169,52 @@ func TestFullKeepsLastDay(t *testing.T) {
 	}
 }
 
+// Angka hari yang kelewat besar meluap menjadi batas di masa depan: semua akan terhapus.
+func TestHugeDaysDeletesNothing(t *testing.T) {
+	e := newEnv(t)
+	e.add("a", day, false)
+	e.Days = 999999
+	if _, err := e.Run(ctx); err == nil {
+		t.Fatal("harus ditolak")
+	}
+	if got := e.left(); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("tersisa %v", got)
+	}
+}
+
+func (e *env) stuck(name string) {
+	rec, err := e.s.RecordingByID(ctx, e.ids[name])
+	must(e.t, err)
+	e.fake.FailDelete(rec.GDriveFileID)
+}
+
+// Satu file yang tidak bisa dihapus tidak boleh mematikan perlindungan Drive penuh.
+func TestStuckFileDoesNotBlockFreeSpace(t *testing.T) {
+	e := newEnv(t)
+	e.add("a", 31*day, false)
+	e.add("b", 5*day, false)
+	e.add("c", 3*day, false)
+	e.stuck("a")
+	e.fake.SetQuota(100, 96)
+	got, err := e.Run(ctx)
+	if err == nil || got != (Result{Early: 1}) {
+		t.Fatalf("Run = %+v, %v", got, err)
+	}
+	if left := e.left(); !slices.Equal(left, []string{"a", "c"}) {
+		t.Fatalf("tersisa %v", left)
+	}
+}
+
+func TestOnlyStuckFilesStops(t *testing.T) {
+	e := newEnv(t)
+	e.add("a", 5*day, false)
+	e.stuck("a")
+	e.fake.SetQuota(100, 100)
+	if _, err := e.Run(ctx); err == nil {
+		t.Fatal("harus error")
+	}
+}
+
 func TestUnlimitedQuota(t *testing.T) {
 	e := newEnv(t)
 	e.add("a", 5*day, false)

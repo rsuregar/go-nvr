@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -97,12 +98,13 @@ func run(ctx context.Context, configPath string) error {
 	} else if n > 0 {
 		slog.Warn("FFmpeg sisa agen sebelumnya dimatikan", "jumlah", n)
 	}
-	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
-		recorder.Run(ctx, cam, options, onRun)
-	})
-	collector.IsActive = sup.isActive
 	finalizer := &finalize.Finalizer{FFmpeg: cfg.FFmpeg, FFprobe: cfg.FFprobe, RecDir: options.RecDir,
-		OutboxDir: outbox, BadDir: bad, IsActive: sup.isActive}
+		OutboxDir: outbox, BadDir: bad}
+	var unsynced atomic.Bool
+	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
+		recorder.Run(ctx, cam, options, markRuns(&unsynced, finalizer.MarkUnsynced, onRun))
+	})
+	collector.IsActive, finalizer.IsActive = sup.isActive, sup.isActive
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
 
 	var wg sync.WaitGroup
@@ -112,7 +114,7 @@ func run(ctx context.Context, configPath string) error {
 		slog.Warn("jam belum tersinkron, rekaman diberi tanda")
 		watcher = clock.New()
 		watcher.Check() // catat jam lama
-		finalizer.Uncertain = func() bool { return watcher != nil }
+		unsynced.Store(true)
 	}
 	cache := filepath.Join(cfg.DataDir, "cameras.json")
 	wg.Go(func() {
@@ -160,6 +162,7 @@ func run(ctx context.Context, configPath string) error {
 			if watcher != nil {
 				if jump, ok := watcher.Check(); ok {
 					watcher = nil
+					unsynced.Store(false) // sebelum Correct: folder yang dimulai sekarang memakai jam baru
 					slog.Info("jam tersinkron", "geser", jump.Step)
 					if err := finalizer.Correct(jump); err != nil {
 						slog.Error("sebagian waktu rekaman tidak bisa dikoreksi", "err", err)
@@ -191,6 +194,18 @@ func run(ctx context.Context, configPath string) error {
 	slog.Info("agen jalan", "data", cfg.DataDir)
 	wg.Wait()
 	return nil
+}
+
+// markRuns menandai folder rekaman yang dimulai saat jam belum tersinkron, sebelum FFmpeg menulis.
+func markRuns(unsynced *atomic.Bool, mark func(string) error, next func(string, bool)) func(string, bool) {
+	return func(dir string, active bool) {
+		if active && unsynced.Load() {
+			if err := mark(dir); err != nil {
+				slog.Error("rekaman tidak bisa ditandai jam tidak pasti", "err", err)
+			}
+		}
+		next(dir, active)
+	}
 }
 
 // every menjalankan fn sekarang, lalu lagi setelah jeda yang dikembalikannya.

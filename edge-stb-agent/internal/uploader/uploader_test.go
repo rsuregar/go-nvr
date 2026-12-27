@@ -36,6 +36,15 @@ type fake struct {
 	partial  map[string]string // uid -> byte yang sudah diterima
 	expired  map[string]bool   // sesi tidak dikenal lagi
 	ranges   []string          // Content-Range tiap PUT berisi data
+	hook     map[string]func() // dipanggil sekali saat "start:<uid1>" atau "put:<uid1>" diterima
+	started  map[string]time.Time
+}
+
+func (f *fake) run(key string) {
+	if fn := f.hook[key]; fn != nil {
+		delete(f.hook, key)
+		fn()
+	}
 }
 
 func (f *fake) fail(kind, uid string) (int, bool) {
@@ -72,6 +81,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		f.ranges = append(f.ranges, r.Header.Get("Content-Range"))
 		f.calls = append(f.calls, "put:"+uid[:1])
+		f.run("put:" + uid[:1])
 		f.putAuth = append(f.putAuth, fmt.Sprintf("%q %d %d %s", r.Header.Get("Authorization"), r.ContentLength, len(body), r.Header.Get("Content-Type")))
 		if code, ok := f.fail("put", uid); ok {
 			reply(code, nil)
@@ -91,6 +101,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var m finalize.Meta
 		json.NewDecoder(r.Body).Decode(&m)
 		f.calls = append(f.calls, "start:"+m.SegmentUID[:1])
+		f.started[m.SegmentUID[:1]] = m.StartedAt
+		f.run("start:" + m.SegmentUID[:1])
 		if code, ok := f.fail("start", m.SegmentUID); ok {
 			reply(code, map[string]string{"error": "x"})
 			return
@@ -125,7 +137,8 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	f := &fake{uploaded: map[string]string{}, status: map[string]int{}, ready: map[string]bool{},
-		stopAt: map[string]int{}, partial: map[string]string{}, expired: map[string]bool{}}
+		stopAt: map[string]int{}, partial: map[string]string{}, expired: map[string]bool{},
+		hook: map[string]func(){}, started: map[string]time.Time{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return &env{t: t, f: f, srv: srv, Uploader: &Uploader{API: server.New(srv.URL, "kunci"), HTTP: NewHTTPClient(), OutboxDir: t.TempDir()}}
@@ -360,6 +373,63 @@ func TestSessionDroppedOnMismatch(t *testing.T) {
 	e.scan(0, true)
 	if e.session(mp4) || gone(mp4) {
 		t.Fatal("sesi harus dibuang, video tetap ada")
+	}
+}
+
+// correct meniru koreksi jam yang menulis ulang catatan dari goroutine lain.
+func (e *env) correct(meta string) time.Time {
+	at := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
+	b, err := os.ReadFile(meta)
+	if err != nil {
+		e.t.Error(err)
+	}
+	var m finalize.Meta
+	json.Unmarshal(b, &m)
+	m.StartedAt = at
+	b, _ = json.Marshal(m)
+	os.WriteFile(meta, b, 0o600)
+	return at
+}
+
+func TestMetaRereadBeforeUpload(t *testing.T) {
+	e := newEnv(t)
+	e.add("a", 0)
+	_, later := e.add("b", 1)
+	var want time.Time
+	e.f.hook["start:a"] = func() { want = e.correct(later) }
+	e.scan(2, false)
+	if !e.f.started["b"].Equal(want) {
+		t.Fatalf("b didaftarkan dengan %v, mau %v", e.f.started["b"], want)
+	}
+}
+
+func TestChangedDuringUploadRegistersAgain(t *testing.T) {
+	e := newEnv(t)
+	mp4, meta := e.add("a", 0)
+	var want time.Time
+	e.f.hook["put:a"] = func() { want = e.correct(meta) }
+	e.scan(0, true)
+	if slices.Contains(e.f.calls, "complete:a") || gone(mp4) || e.session(mp4) {
+		t.Fatalf("%v: waktu lama tidak boleh disahkan", e.f.calls)
+	}
+	e.scan(1, false)
+	if !e.f.started["a"].Equal(want) || !gone(mp4, meta) {
+		t.Fatalf("%v", e.f.started["a"])
+	}
+}
+
+// Sesi yang tersimpan mendaftarkan waktu lama: tidak boleh dipakai untuk menyelesaikan unggahan.
+func TestStaleSessionRegistersAgain(t *testing.T) {
+	e := newEnv(t)
+	mp4, meta := e.add("a", 0)
+	e.f.status["put:a"] = 503
+	e.scan(0, true)
+	delete(e.f.status, "put:a")
+	want := e.correct(meta)
+	e.f.calls = nil
+	e.scan(1, false)
+	if !slices.Equal(e.f.calls, []string{"start:a", "put:a", "complete:a"}) || !e.f.started["a"].Equal(want) || !gone(mp4) {
+		t.Fatalf("%v %v", e.f.calls, e.f.started["a"])
 	}
 }
 

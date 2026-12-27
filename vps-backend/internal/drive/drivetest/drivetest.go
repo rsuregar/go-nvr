@@ -36,6 +36,7 @@ type Fake struct {
 	corrupt       bool
 	cut           int64
 	resumed       int
+	stuck         map[string]bool
 	tokenOnUpload bool
 	fail          int
 	limit, usage  int64
@@ -108,6 +109,16 @@ func (f *Fake) Fail(code int) { f.set(func() { f.fail = code }) }
 func (f *Fake) Resumed() (n int) {
 	f.set(func() { n = f.resumed })
 	return n
+}
+
+// FailDelete membuat penghapusan satu file selalu ditolak.
+func (f *Fake) FailDelete(id string) {
+	f.set(func() {
+		if f.stuck == nil {
+			f.stuck = map[string]bool{}
+		}
+		f.stuck[id] = true
+	})
 }
 
 // SetQuota mengatur angka yang dilaporkan about.get; limit 0 berarti tanpa batas.
@@ -319,6 +330,11 @@ func (f *Fake) file(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	if r.Method == "DELETE" {
+		if f.stuck[id] {
+			f.mu.Unlock()
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
 		delete(f.files, id)
 		f.mu.Unlock()
 		w.WriteHeader(http.StatusNoContent)

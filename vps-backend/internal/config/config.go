@@ -3,11 +3,15 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"strconv"
 )
+
+// MaxRetentionDays menolak angka "jangan pernah hapus": angka raksasa meluap dan menghapus semuanya.
+const MaxRetentionDays = 3650
 
 type Config struct {
 	DBDSN           string
@@ -32,8 +36,8 @@ func Load() (Config, error) {
 	}
 	// Salah ketik tidak boleh berubah menjadi penghapusan: tolak, jangan menebak.
 	days, err := strconv.Atoi(env("RETENTION_DAYS", "30"))
-	if err != nil || days < 1 {
-		return c, errors.New("RETENTION_DAYS harus angka 1 atau lebih")
+	if err != nil || days < 1 || days > MaxRetentionDays {
+		return c, fmt.Errorf("RETENTION_DAYS harus angka 1 sampai %d", MaxRetentionDays)
 	}
 	c.RetentionDays = days
 	return c, nil

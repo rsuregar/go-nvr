@@ -54,13 +54,8 @@ func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 	var failed []error
 	for _, p := range paths {
 		it := item{json: p, mp4: strings.TrimSuffix(p, ".json") + ".mp4"}
-		b, err := os.ReadFile(p)
-		if err != nil {
+		if it.meta, err = readMeta(p); err != nil {
 			failed = append(failed, err)
-			continue
-		}
-		if err := json.Unmarshal(b, &it.meta); err != nil {
-			failed = append(failed, fmt.Errorf("%s: %w", filepath.Base(p), err))
 			continue
 		}
 		items = append(items, it)
@@ -93,6 +88,17 @@ func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 	return uploaded, errors.Join(failed...)
 }
 
+func readMeta(path string) (m finalize.Meta, err error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return m, err
+	}
+	if err := json.Unmarshal(b, &m); err != nil {
+		return m, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return m, nil
+}
+
 func perFile(err error) bool {
 	var se *server.StatusError
 	if errors.As(err, &se) {
@@ -101,7 +107,13 @@ func perFile(err error) bool {
 	return errors.Is(err, errFile)
 }
 
-func (u *Uploader) one(ctx context.Context, it item) error {
+func (u *Uploader) one(ctx context.Context, it item) (err error) {
+	// Dibaca ulang: satu putaran bisa berlangsung berjam-jam, dan koreksi jam menulis ulang catatan.
+	if it.meta, err = readMeta(it.json); errors.Is(err, os.ErrNotExist) {
+		return err
+	} else if err != nil {
+		return fmt.Errorf("%w: %w", errFile, err)
+	}
 	file, err := os.Open(it.mp4)
 	if errors.Is(err, os.ErrNotExist) {
 		return err
@@ -113,6 +125,10 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 
 	path := it.sessionPath()
 	s, resume := readSession(path)
+	if resume && !s.registered(it.meta) {
+		os.Remove(path)
+		resume = false
+	}
 	if resume {
 		offset, done, err := u.received(ctx, s.UploadURL, it.meta.Size)
 		if err == nil && !done {
@@ -134,7 +150,8 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 		if reply.Status == "ready" {
 			return it.discard()
 		}
-		s = session{RecordingID: reply.RecordingID, UploadURL: reply.UploadURL}
+		s = session{RecordingID: reply.RecordingID, UploadURL: reply.UploadURL,
+			StartedAt: it.meta.StartedAt, TimeUncertain: it.meta.TimeUncertain}
 		if err := writeSession(path, s); err != nil {
 			return err
 		}
@@ -145,6 +162,11 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 			}
 			return err
 		}
+	}
+	// Jangan sahkan waktu yang baru saja dikoreksi: putaran berikutnya mendaftar ulang.
+	if now, err := readMeta(it.json); err == nil && !s.registered(now) {
+		os.Remove(path)
+		return fmt.Errorf("%w: waktu dikoreksi saat diunggah", errFile)
 	}
 	if err := u.API.Complete(ctx, s.RecordingID); err != nil {
 		if perFile(err) { // isi tidak cocok atau catatan sudah tidak ada: mulai dari awal

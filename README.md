@@ -61,7 +61,7 @@ WEB_DIR=../web-dashboard/public go run ./cmd/cctv-server serve
 
 `seed` mencetak kunci STB satu kali. Ia pengganti sementara halaman Kelola (Tahap 3).
 
-**Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
+**Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30, paling besar 3650). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
 
 Pengaturan lain: `LISTEN_ADDR` (bawaan `127.0.0.1:8080`), `DRIVE_CLIENT_FILE`, `DRIVE_TOKEN_FILE`, `DRIVE_ROOT_NAME` (bawaan `CCTV`).
 `COOKIE_SECURE=false` hanya untuk mencoba tanpa HTTPS.

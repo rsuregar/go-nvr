@@ -10,6 +10,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 )
 
 // session menyimpan sesi unggah Drive di samping video, supaya unggahan yang putus bisa dilanjutkan.
@@ -17,6 +20,13 @@ import (
 type session struct {
 	RecordingID int64  `json:"recording_id"`
 	UploadURL   string `json:"upload_url"`
+	// Waktu yang didaftarkan ke server. Bila catatan sudah dikoreksi, sesi ini tidak dipakai lagi.
+	StartedAt     time.Time `json:"started_at"`
+	TimeUncertain bool      `json:"time_uncertain,omitempty"`
+}
+
+func (s session) registered(m finalize.Meta) bool {
+	return s.StartedAt.Equal(m.StartedAt) && s.TimeUncertain == m.TimeUncertain
 }
 
 // errSession berarti sesi tidak bisa dipakai lagi dan harus diminta ulang.

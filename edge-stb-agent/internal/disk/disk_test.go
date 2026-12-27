@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -96,6 +97,25 @@ func TestTrimNotLow(t *testing.T) {
 	e := newEnv(t)
 	e.segment("a", 0)
 	e.run(0)
+}
+
+// Pemeriksaan jalan tiap 5 detik: antrean yang panjang tidak boleh dibaca bila disk masih lega.
+func TestTrimFineDiskDoesNotReadOutbox(t *testing.T) {
+	e := newEnv(t)
+	// Membaca FIFO menggantung sampai ada penulis.
+	if err := syscall.Mkfifo(filepath.Join(e.Outbox, "a.json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		e.Run()
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("antrean dibaca padahal disk lega")
+	}
 }
 
 func TestDroppedCountSurvives(t *testing.T) {

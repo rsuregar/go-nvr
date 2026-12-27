@@ -14,7 +14,7 @@ func TestRetentionDays(t *testing.T) {
 
 func TestRetentionDaysInvalid(t *testing.T) {
 	t.Setenv("DB_DSN", "x")
-	for _, value := range []string{"0", "-1", "30d", " "} {
+	for _, value := range []string{"0", "-1", "30d", " ", "3651", "999999"} {
 		t.Setenv("RETENTION_DAYS", value)
 		if _, err := Load(); err == nil {
 			t.Errorf("%q diterima", value)

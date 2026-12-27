@@ -39,10 +39,16 @@ type Trimmer struct {
 // Run membuang potongan sampai disk cukup lega: file rusak tertua lebih dulu, lalu segmen
 // belum terunggah yang paling lama. Folder rekaman yang sedang ditulis tidak disentuh.
 func (t *Trimmer) Run() (dropped int, err error) {
-	for _, files := range t.candidates() {
-		var low bool
-		if low, err = t.Low(); err != nil || !low {
-			break
+	// Diperiksa sebelum antrean dibaca: fungsi ini jalan tiap beberapa detik.
+	low, err := t.Low()
+	if err != nil || !low {
+		return 0, err
+	}
+	for i, files := range t.candidates() {
+		if i > 0 {
+			if low, err = t.Low(); err != nil || !low {
+				break
+			}
 		}
 		for _, f := range files {
 			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -35,9 +36,10 @@ type Finalizer struct {
 	FFmpeg, FFprobe, RecDir, OutboxDir, BadDir string
 	Grace                                      time.Duration // nol berarti 60 detik
 	IsActive                                   func(runDir string) bool
-	Uncertain                                  func() bool // nil berarti jam selalu dipercaya
 
-	marked []string // uid yang ditandai tidak pasti oleh proses ini
+	once   sync.Once
+	id     string   // identitas proses ini pada tanda jam
+	marked []string // uid tidak pasti yang dibuat proses ini
 
 	seen map[string]stamp // isi folder aktif pada putaran sebelumnya
 }
@@ -72,6 +74,8 @@ func (f *Finalizer) ScanOnce(ctx context.Context) (done, bad int, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	// Waktu di masa depan terjadi setelah jam dikoreksi mundur: itu bukan file baru.
+	recent := func(t time.Time) bool { age := time.Since(t); return age >= 0 && age < grace }
 	previous := f.seen
 	f.seen = map[string]stamp{}
 	for _, run := range runs {
@@ -109,7 +113,7 @@ func (f *Finalizer) ScanOnce(ctx context.Context) (done, bad int, err error) {
 		for i, fi := range files {
 			// Di folder aktif, jam yang mundur bisa membuat file lama tampak terbaru. Karena itu file
 			// juga harus diam selama satu putaran sebelum dianggap selesai.
-			if (active && (i == newest || changed[i])) || (!active && time.Since(fi.ModTime()) < grace) {
+			if (active && (i == newest || changed[i])) || (!active && recent(fi.ModTime())) {
 				continue
 			}
 			src := filepath.Join(run, fi.Name())
@@ -126,8 +130,10 @@ func (f *Finalizer) ScanOnce(ctx context.Context) (done, bad int, err error) {
 				return done, bad, err
 			}
 		}
-		if !active && len(files) == 0 && time.Since(info.ModTime()) >= grace {
-			os.Remove(run) // gagal bila ternyata tidak kosong
+		if !active && len(files) == 0 && !recent(info.ModTime()) {
+			if os.Remove(run) == nil { // gagal bila ternyata tidak kosong
+				os.Remove(run + markerExt)
+			}
 		}
 	}
 	return done, bad, nil
@@ -178,7 +184,7 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 	if err != nil {
 		return err
 	}
-	unsure := f.Uncertain != nil && f.Uncertain()
+	unsure, mine := f.marker(filepath.Dir(src))
 	meta, err := json.Marshal(Meta{SegmentUID: uid, CameraID: cameraID, StartedAt: started,
 		DurationMS: duration, Size: size, MD5: sum, TimeUncertain: unsure})
 	if err != nil {
@@ -191,7 +197,7 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 	if err := writeSynced(jsonPath, meta); err != nil {
 		return err
 	}
-	if unsure {
+	if unsure && mine {
 		f.marked = append(f.marked, uid)
 	}
 	if err := syncDir(f.OutboxDir); err != nil {
