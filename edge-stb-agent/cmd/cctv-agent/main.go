@@ -93,7 +93,8 @@ func run(ctx context.Context, configPath string) error {
 	dropped := filepath.Join(cfg.DataDir, "dibuang")
 	collector := &status.Collector{RecDir: options.RecDir, Outbox: outbox, Bad: bad, CountFile: dropped}
 	options.OnError, options.OnCodec, options.FFprobe = collector.OnError, collector.OnCodec, cfg.FFprobe
-	if n, err := recorder.KillOrphans(ctx, cfg.FFmpeg, options.RecDir); err != nil {
+	options.LiveTag = "cctv-live:" + filepath.Clean(cfg.DataDir) + "/"
+	if n, err := recorder.KillOrphans(ctx, cfg.FFmpeg, options.RecDir, options.LiveTag); err != nil {
 		slog.Warn("FFmpeg sisa tidak bisa diperiksa", "err", err)
 	} else if n > 0 {
 		slog.Warn("FFmpeg sisa agen sebelumnya dimatikan", "jumlah", n)
@@ -102,7 +103,12 @@ func run(ctx context.Context, configPath string) error {
 		OutboxDir: outbox, BadDir: bad}
 	var unsynced atomic.Bool
 	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
+		var wg sync.WaitGroup
+		if cam.LiveURL != "" { // siaran berjalan sendiri; galatnya tidak mengganggu rekaman
+			wg.Go(func() { recorder.RunLive(ctx, cam, options) })
+		}
 		recorder.Run(ctx, cam, options, markRuns(&unsynced, finalizer.MarkUnsynced, onRun))
+		wg.Wait()
 	})
 	collector.IsActive, finalizer.IsActive = sup.isActive, sup.isActive
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}

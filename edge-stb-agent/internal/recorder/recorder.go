@@ -21,6 +21,7 @@ type Camera struct {
 	Code       string `json:"code"`
 	RTSPURL    string `json:"rtsp_url"`
 	RTSPSubURL string `json:"rtsp_sub_url,omitempty"`
+	LiveURL    string `json:"live_url,omitempty"` // tujuan siaran di VPS; kosong berarti tidak disiarkan
 }
 
 type Options struct {
@@ -31,6 +32,7 @@ type Options struct {
 	OnError                  func(cameraID int64, message string) // pesan sudah disensor
 	FFprobe                  string                               // kosong berarti alamat dipakai apa adanya
 	OnCodec                  func(cameraID int64, main, sub string)
+	LiveTag                  string // tanda pada FFmpeg siaran, lihat KillOrphans
 }
 
 const stopGrace = 5 * time.Second

@@ -43,10 +43,16 @@ type UploadReply struct {
 
 func (c *Client) Config(ctx context.Context) ([]recorder.Camera, error) {
 	var out struct {
+		LiveURL string            `json:"live_url"`
 		Cameras []recorder.Camera `json:"cameras"`
 	}
 	if err := c.call(ctx, "GET", "/api/edge/config", nil, &out); err != nil {
 		return nil, err
+	}
+	for i := range out.Cameras {
+		if out.LiveURL != "" {
+			out.Cameras[i].LiveURL = out.LiveURL + "/" + out.Cameras[i].Code
+		}
 	}
 	return out.Cameras, nil
 }
