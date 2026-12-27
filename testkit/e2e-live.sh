@@ -130,6 +130,11 @@ expect() { # expect <kode> <jar|-> <jalur> [opsi curl]
 }
 
 a=/live/gedung-1/gerbang/index.m3u8 b=/live/gedung-1/parkir/index.m3u8
+publishing() { curl -sS --max-time 5 "http://127.0.0.1:$mtxapi/v3/paths/list" | jq '[.items[] | select(.ready)] | length'; }
+quiet() { [ "$(publishing)" = 0 ]; }
+sleep 8 # agen sudah mengambil config
+quiet || fail "STB menyiarkan padahal tidak ada penonton"
+echo "ok 0 - tanpa penonton, STB tidak menyiarkan"
 until_ok 60 "siaran H.264 tidak sampai" is "$work/admin" $a h264,opus
 echo "ok 1 - H.264 tampil bersuara lewat HLS"
 until_ok 60 "siaran H.265 tidak sampai" is "$work/admin" $b hevc,opus
@@ -170,6 +175,9 @@ curl -sSf --max-time 10 -b "$work/admin" -X DELETE \
   "$base/api/permissions?camera_id=$c1&user_id=$(sql cctv -e "select id from users where email='lihat@contoh.test'")" >/dev/null
 expect 404 "$work/viewer" $a
 echo "ok 7 - izin dicabut: permintaan berikutnya ditolak"
+until_ok 75 "siaran tidak berhenti sesudah penonton pergi" quiet
+echo "ok 8 - penonton pergi: STB berhenti menyiarkan"
+! grep -q 'penonton live tidak bisa' "$work/server.log" || fail "API MediaMTX tidak bisa dipakai server"
 echo "E2E LIVE LULUS dalam $SECONDS detik"
 
 if [ -n "$keep" ]; then

@@ -45,6 +45,8 @@ func (s *Server) liveAuth(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.watched.mark(cam.ID, s.Now())
+	s.awaitPublisher(r.Context(), m[1]+"/"+m[2])
 	w.WriteHeader(http.StatusOK)
 }
 

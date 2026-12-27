@@ -24,6 +24,9 @@ type Server struct {
 	Cfg   config.Config
 	Now   func() time.Time
 
+	LiveWait time.Duration // nol berarti liveWait
+
+	watched    watchers
 	loginMu    sync.Mutex
 	emailLimit *auth.Limiter
 	ipLimit    *auth.Limiter
@@ -67,6 +70,7 @@ func (s *Server) routes() []route {
 		{"GET /api/live/auth", s.requireUser(s.liveAuth)},
 		{"POST /api/live/mediamtx-auth", s.mediaMTXAuth},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
+		{"GET /api/edge/live", s.requireEdge(s.edgeLive)},
 		{"POST /api/edge/uploads", s.requireEdge(s.edgeUpload)},
 		{"POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat)},
 		{"POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete)},

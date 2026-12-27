@@ -10,7 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
@@ -201,5 +203,92 @@ func TestWorkspaceLiveSettings(t *testing.T) {
 	w.want(w.do("PATCH", url, map[string]any{"wireguard_ip": ""}, super), 204, "")
 	if got := w.list("/api/workspaces", "super", "wireguard_ip"); len(got) != 0 {
 		t.Errorf("tidak terhapus: %v", got)
+	}
+}
+
+// STB hanya menyiarkan kamera yang sedang ditonton.
+func TestEdgeLive(t *testing.T) {
+	w := newWorld(t)
+	var mu sync.Mutex
+	sessions := `[]`
+	mtx := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/v3/paths/get/") {
+			io.WriteString(rw, `{"ready":true}`)
+			return
+		}
+		fmt.Fprintf(rw, `{"pageCount":1,"items":%s}`, sessions)
+	}))
+	defer mtx.Close()
+	w.srv.Cfg.MediaMTXAPI = mtx.URL
+
+	wanted := func(what string, want ...int64) {
+		t.Helper()
+		res := w.do("GET", "/api/edge/live", nil, w.key)
+		var out struct{ Cameras []int64 }
+		if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &out) != nil {
+			t.Fatalf("%s: %d %s", what, res.Code, res.Body)
+		}
+		if !slices.Equal(out.Cameras, want) {
+			t.Errorf("%s: %v, mau %v", what, out.Cameras, want)
+		}
+	}
+	watch := func(role, uri string) {
+		w.do("GET", "/api/live/auth", nil, w.as[role], header("X-Forwarded-Uri", uri))
+	}
+	wanted("belum ada penonton")
+	watch("anonim", "/live/gedung-1/gerbang/index.m3u8")
+	watch("adminB", "/live/gedung-1/gerbang/index.m3u8")
+	wanted("yang ditolak tidak menyalakan apa pun")
+
+	watch("viewerA", "/live/gedung-1/gerbang/index.m3u8")
+	wanted("sedang ditonton", w.a1)
+	watch("viewerA", "/live/gedung-1/a2_h264/index.m3u8")
+	wanted("dua kamera", w.a1, w.a2)
+	watch("adminB", "/live/gedung-2/lobi/index.m3u8")
+	wanted("gedung lain tidak ikut", w.a1, w.a2)
+
+	w.now = w.now.Add(31 * time.Second)
+	wanted("penonton sudah pergi")
+
+	// WebRTC hanya diperiksa saat tersambung; selama sesinya ada, kamera tetap disiarkan.
+	mu.Lock()
+	sessions = `[{"id":"s1","path":"gedung-1/a2_h264","state":"read"},{"id":"s2","path":"gedung-1/gerbang","state":"publish"}]`
+	mu.Unlock()
+	w.now = w.now.Add(5 * time.Second)
+	wanted("sesi WebRTC masih menonton", w.a2)
+
+	w.want(w.do("GET", "/api/edge/live", nil, w.as["super"]), 401, "")
+}
+
+// Permintaan pertama ditahan sampai STB mulai menyiarkan, supaya pemutar tidak langsung gagal.
+func TestLiveAuthWaitsForPublisher(t *testing.T) {
+	w := newWorld(t)
+	var asked atomic.Int32
+	mtx := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v3/paths/get/gedung-1/gerbang" {
+			t.Errorf("path: %s", r.URL.Path)
+		}
+		if asked.Add(1) < 3 {
+			http.NotFound(rw, r)
+			return
+		}
+		io.WriteString(rw, `{"ready":true}`)
+	}))
+	defer mtx.Close()
+	w.srv.Cfg.MediaMTXAPI = mtx.URL
+	auth := func() int {
+		return w.do("GET", "/api/live/auth", nil, w.as["super"], header("X-Forwarded-Uri", "/live/gedung-1/gerbang_h264/index.m3u8")).Code
+	}
+	if code := auth(); code != 200 || asked.Load() != 3 {
+		t.Errorf("menunggu: %d sesudah %d tanya", code, asked.Load())
+	}
+	// STB mati: tetap dijawab, MediaMTX yang bilang tidak ada siaran.
+	w.srv.LiveWait = 300 * time.Millisecond
+	asked.Store(-1000)
+	began := time.Now()
+	if code := auth(); code != 200 || time.Since(began) > 3*time.Second {
+		t.Errorf("STB mati: %d sesudah %v", code, time.Since(began))
 	}
 }

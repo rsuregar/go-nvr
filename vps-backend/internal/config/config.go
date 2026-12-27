@@ -39,6 +39,9 @@ func Load() (Config, error) {
 	if c.LivePublishURL != "" && !isPublishURL(c.LivePublishURL) {
 		return c, errors.New("LIVE_PUBLISH_URL harus berbentuk rtsp://host:port")
 	}
+	if c.LivePublishURL != "" && c.MediaMTXAPI == "" {
+		return c, errors.New("LIVE_PUBLISH_URL butuh MEDIAMTX_API")
+	}
 	if c.MediaMTXAPI != "" && !isLoopback(c.MediaMTXAPI) {
 		return c, errors.New("MEDIAMTX_API hanya boleh ke mesin ini")
 	}

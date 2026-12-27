@@ -1,7 +1,13 @@
 // Halaman Pantau: kisi kamera live dengan susunan dan halaman (PRD 8.1).
 import { $, api, element } from './ui.js';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources } from './layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle } from './layout.js';
 import { playLive } from './player.js';
+
+// Live berhenti bila ditinggal, supaya upload gedung tidak terpakai percuma. Diatur per perangkat:
+// layar monitor di pos jaga bisa dibuat nyala terus.
+let idleAfter = idleMinutes(localStorage.getItem('pantau.idle'));
+let touched = Date.now();
+let idle = false;
 
 const portrait = matchMedia('(orientation: portrait)');
 const tiles = new Map(); // id kamera -> kotak yang sedang diputar
@@ -16,8 +22,14 @@ export function setCameras(cameras) {
 }
 
 export function showLive(shown) {
+  if (shown && !state.shown) resume();
   state.shown = shown;
   render();
+}
+
+function resume() {
+  idle = false;
+  touched = Date.now();
 }
 
 export function focusCamera(id) {
@@ -65,7 +77,7 @@ function createTile(camera) {
 }
 
 function visible() {
-  if (!state.shown) return [];
+  if (!state.shown || idle || document.hidden) return [];
   if (state.focus !== null) return state.cameras.filter((c) => c.id === state.focus);
   return pageItems(state.cameras, state.page, state.size);
 }
@@ -92,7 +104,9 @@ function render() {
   const { cols, rows } = state.focus !== null ? { cols: 1, rows: 1 } : grid(state.size, portrait.matches);
   box.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
   box.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
-  box.hidden = !state.cameras.length;
+  box.hidden = !state.cameras.length || idle;
+  $('live-idle').hidden = !idle;
+  $('live-idle-text').textContent = `Live dihentikan: ${idleAfter} menit tanpa aktivitas.`;
   $('live-empty').hidden = !!state.cameras.length;
 
   const pages = pageCount(state.cameras.length, state.size);
@@ -154,7 +168,32 @@ $('live-grid').addEventListener('touchend', (e) => {
   turn(dx < 0 ? 1 : -1);
 });
 
+for (const type of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) {
+  // Sesudah berhenti, hanya tombol "Lanjut menonton" yang menyalakan lagi.
+  document.addEventListener(type, () => { if (!idle) touched = Date.now(); }, { passive: true, capture: true });
+}
+for (const [minutes, label] of IDLE_CHOICES) $('live-idle-after').append(new Option(label, minutes));
+$('live-idle-after').value = idleAfter;
+$('live-idle-after').addEventListener('change', (e) => {
+  idleAfter = idleMinutes(e.target.value);
+  localStorage.setItem('pantau.idle', idleAfter);
+  resume();
+});
+$('live-resume').addEventListener('click', () => {
+  resume();
+  render();
+});
+// Tab yang tidak terlihat tidak perlu memutar apa pun.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) resume();
+  render();
+});
+
 setInterval(() => {
+  if (state.shown && !idle && isIdle(touched, Date.now(), idleAfter)) {
+    idle = true;
+    render();
+  }
   for (const tile of tiles.values()) {
     tile.clock.textContent = new Intl.DateTimeFormat('id-ID', { timeZone: tile.zone, timeStyle: 'medium' }).format(Date.now());
   }

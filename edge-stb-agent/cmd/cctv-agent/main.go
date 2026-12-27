@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ const (
 	configEvery    = time.Minute
 	heartbeatEvery = time.Minute
 	configRetry    = 5 * time.Second // sampai config pertama didapat
+	liveEvery      = 2 * time.Second // seberapa cepat kamera menyala saat mulai ditonton
 	finalizeEvery  = 5 * time.Second
 	uploadEvery    = 15 * time.Second
 	uploadMaxWait  = 5 * time.Minute
@@ -103,12 +105,7 @@ func run(ctx context.Context, configPath string) error {
 		OutboxDir: outbox, BadDir: bad}
 	var unsynced atomic.Bool
 	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
-		var wg sync.WaitGroup
-		if cam.LiveURL != "" { // siaran berjalan sendiri; galatnya tidak mengganggu rekaman
-			wg.Go(func() { recorder.RunLive(ctx, cam, options) })
-		}
 		recorder.Run(ctx, cam, options, markRuns(&unsynced, finalizer.MarkUnsynced, onRun))
-		wg.Wait()
 	})
 	collector.IsActive, finalizer.IsActive = sup.isActive, sup.isActive
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
@@ -122,12 +119,14 @@ func run(ctx context.Context, configPath string) error {
 		watcher.Check() // catat jam lama
 		unsynced.Store(true)
 	}
+	var cameras atomic.Pointer[[]recorder.Camera] // config terakhir, untuk siaran live
 	cache := filepath.Join(cfg.DataDir, "cameras.json")
 	wg.Go(func() {
 		defer sup.stop()
 		apply := func(cams []recorder.Camera) {
 			sup.apply(ctx, cams)
 			collector.SetCameras(cams)
+			cameras.Store(&cams)
 		}
 		if cams, err := loadCameras(cache); err != nil {
 			slog.Warn("config tersimpan tidak terbaca", "err", err)
@@ -145,6 +144,25 @@ func run(ctx context.Context, configPath string) error {
 			}
 			fetched = true
 			return configEvery
+		})
+	})
+	// Siaran live terpisah dari rekaman: hanya kamera yang sedang ditonton, galatnya tidak mengganggu rekaman.
+	live := newSupervisor(func(ctx context.Context, cam recorder.Camera, _ func(string, bool)) {
+		recorder.RunLive(ctx, cam, options)
+	})
+	wg.Go(func() {
+		defer live.stop()
+		every(ctx, func() time.Duration {
+			cams := cameras.Load()
+			if cams == nil || !slices.ContainsFunc(*cams, func(c recorder.Camera) bool { return c.LiveURL != "" }) {
+				live.apply(ctx, nil)
+				return liveEvery
+			}
+			// Bila server tidak menjawab, siaran yang ada dibiarkan; rekaman sudah melaporkan server mati.
+			if ids, err := api.Live(ctx); err == nil {
+				live.apply(ctx, watched(*cams, ids))
+			}
+			return liveEvery
 		})
 	})
 	wg.Go(func() {

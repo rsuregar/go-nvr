@@ -19,26 +19,34 @@ func (s *Server) kickViewers() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	var ids []string
-	for page, pages := 0, 1; page < pages; page++ {
-		var list struct {
-			PageCount int                   `json:"pageCount"`
-			Items     []struct{ ID string } `json:"items"`
-		}
-		if err := s.mediaAPI(ctx, "GET", fmt.Sprintf("/v3/webrtcsessions/list?itemsPerPage=500&page=%d", page), &list); err != nil {
-			slog.Warn("penonton live tidak bisa didaftar", "err", err)
-			return
-		}
-		pages = list.PageCount
-		for _, item := range list.Items {
-			ids = append(ids, item.ID)
-		}
+	sessions, err := s.webrtcSessions(ctx)
+	if err != nil {
+		slog.Warn("penonton live tidak bisa didaftar", "err", err)
+		return
 	}
-	for _, id := range ids {
-		if err := s.mediaAPI(ctx, "POST", "/v3/webrtcsessions/kick/"+url.PathEscape(id), nil); err != nil {
+	for _, v := range sessions {
+		if err := s.mediaAPI(ctx, "POST", "/v3/webrtcsessions/kick/"+url.PathEscape(v.ID), nil); err != nil {
 			slog.Warn("penonton live tidak bisa diputus", "err", err)
 		}
 	}
+}
+
+type mediaSession struct{ ID, Path, State string }
+
+func (s *Server) webrtcSessions(ctx context.Context) ([]mediaSession, error) {
+	var out []mediaSession
+	for page, pages := 0, 1; page < pages; page++ {
+		var list struct {
+			PageCount int            `json:"pageCount"`
+			Items     []mediaSession `json:"items"`
+		}
+		if err := s.mediaAPI(ctx, "GET", fmt.Sprintf("/v3/webrtcsessions/list?itemsPerPage=500&page=%d", page), &list); err != nil {
+			return nil, err
+		}
+		pages = list.PageCount
+		out = append(out, list.Items...)
+	}
+	return out, nil
 }
 
 func (s *Server) mediaAPI(ctx context.Context, method, path string, out any) error {

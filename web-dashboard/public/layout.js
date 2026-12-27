@@ -29,3 +29,8 @@ export function sources(workspace, code) {
     { kind: 'hls', url: `/live/${workspace}/${code}${suffix}/index.m3u8` },
   ]);
 }
+
+// Live berhenti sesudah ditinggal sekian menit, seperti aplikasi EZVIZ; 0 berarti nyala terus.
+export const IDLE_CHOICES = [[5, '5 menit'], [10, '10 menit'], [30, '30 menit'], [60, '1 jam'], [0, 'Nyala terus']];
+export const idleMinutes = (saved) => (IDLE_CHOICES.some(([m]) => String(m) === saved) ? Number(saved) : 5);
+export const isIdle = (touched, now, minutes) => minutes > 0 && now - touched > minutes * 60_000;

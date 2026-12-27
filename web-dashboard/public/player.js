@@ -1,5 +1,5 @@
 // Memutar satu kamera live: WebRTC lebih dulu, lalu HLS, lalu versi H.264.
-const START_TIMEOUT = 12000; // transcode H.264 butuh beberapa detik untuk mulai
+const START_TIMEOUT = 20000; // kamera baru menyala saat diminta, dan transcode H.264 butuh beberapa detik
 const FROZEN_AFTER = 10000;
 const RETRY_AFTER = 5000;
 

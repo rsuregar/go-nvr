@@ -57,6 +57,15 @@ func (c *Client) Config(ctx context.Context) ([]recorder.Camera, error) {
 	return out.Cameras, nil
 }
 
+// Live mengembalikan ID kamera yang sedang ditonton.
+func (c *Client) Live(ctx context.Context) ([]int64, error) {
+	var out struct {
+		Cameras []int64 `json:"cameras"`
+	}
+	err := c.call(ctx, "GET", "/api/edge/live", nil, &out)
+	return out.Cameras, err
+}
+
 func (c *Client) Heartbeat(ctx context.Context, r status.Report) error {
 	return c.call(ctx, "POST", "/api/edge/heartbeat", r, nil)
 }

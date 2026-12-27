@@ -175,7 +175,7 @@ func TestWebFiles(t *testing.T) {
 		return w
 	}
 	w := get("/")
-	if w.Body.String() != "<p>halo" || w.Header().Get("Content-Security-Policy") != "default-src 'self'; media-src 'self'; frame-ancestors 'none'" ||
+	if w.Body.String() != "<p>halo" || w.Header().Get("Content-Security-Policy") != "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'" ||
 		w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Errorf("%s %v", w.Body, w.Header())
 	}

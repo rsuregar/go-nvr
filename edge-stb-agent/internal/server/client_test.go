@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -20,5 +21,20 @@ func TestConfigLiveURL(t *testing.T) {
 	cams, err = New(s.URL, "kunci").Config(context.Background())
 	if err != nil || len(cams) != 1 || cams[0].LiveURL != "" {
 		t.Fatalf("live dimatikan: %+v %v", cams, err)
+	}
+}
+
+func TestLive(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/edge/live" || r.Header.Get("Authorization") != "Bearer kunci" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		io.WriteString(w, `{"cameras":[4,7]}`)
+	}))
+	defer s.Close()
+	ids, err := New(s.URL, "kunci").Live(context.Background())
+	if err != nil || !slices.Equal(ids, []int64{4, 7}) {
+		t.Fatalf("%v %v", ids, err)
 	}
 }
