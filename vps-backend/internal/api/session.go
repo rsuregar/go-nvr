@@ -36,8 +36,21 @@ type callerKey struct{}
 func current(r *http.Request) caller { return r.Context().Value(callerKey{}).(caller) }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Email, Password string }
+	var in struct {
+		Email, Password, Client string
+		DeviceName              string `json:"device_name"`
+	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	// Web memakai cookie. Aplikasi HP menerima token. TV dipasang lewat kode, bukan sandi.
+	kind, device := "web", r.UserAgent()
+	switch in.Client {
+	case "", "web":
+	case "mobile":
+		kind, device = "mobile", strings.TrimSpace(in.DeviceName)
+	default:
+		fail(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
@@ -65,13 +78,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token, hash := auth.NewToken()
-	now, life := s.Now(), sessionLife["web"]
-	grants, err := s.grants(r.Context(), u, "web")
+	now, life := s.Now(), sessionLife[kind]
+	grants, err := s.grants(r.Context(), u, kind)
 	if err == nil {
-		err = s.Store.CreateSession(r.Context(), u.ID, hash, "web", clip(r.UserAgent(), maxDeviceName), now, now.Add(life))
+		err = s.Store.CreateSession(r.Context(), u.ID, hash, kind, clip(device, maxDeviceName), now, now.Add(life))
 	}
 	if err != nil {
 		failErr(w, r, err)
+		return
+	}
+	if kind == "mobile" {
+		writeJSON(w, http.StatusOK, map[string]string{"token": token})
 		return
 	}
 	s.setCookie(w, token, int(life.Seconds()))

@@ -30,6 +30,8 @@ type Server struct {
 	ClipDir  string        // folder sementara klip; kosong berarti folder sementara sistem
 
 	watched    watchers
+	shots      snapshots
+	shotSlots  chan struct{}
 	clips      atomic.Int32 // klip yang sedang disusun
 	loginMu    sync.Mutex
 	emailLimit *auth.Limiter
@@ -73,6 +75,7 @@ func (s *Server) routes() []route {
 		{"GET /api/recordings/{id}/stream", s.requireUser(s.stream)},
 		{"GET /api/recordings/{id}/download", s.requireUser(s.download)},
 		{"GET /api/cameras/{id}/clip", s.requireUser(s.clip)},
+		{"GET /api/cameras/{id}/snapshot", s.requireUser(s.snapshot)},
 		{"GET /api/live/auth", s.requireUser(s.liveAuth)},
 		{"POST /api/live/mediamtx-auth", s.mediaMTXAuth},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
@@ -85,6 +88,7 @@ func (s *Server) routes() []route {
 
 // Handler merangkai semua endpoint. Dipanggil sekali.
 func (s *Server) Handler() http.Handler {
+	s.shotSlots = make(chan struct{}, maxSnapshots)
 	s.emailLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
 	s.ipLimit = auth.NewLimiter(20, 15*time.Minute, s.Now)
 

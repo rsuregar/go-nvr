@@ -66,6 +66,12 @@ func (s *Store) RecordingByID(ctx context.Context, id int64) (Recording, error) 
 	return scanRecording(s.db.QueryRowContext(ctx, recordingCols+`WHERE id = ?`, id))
 }
 
+// LatestReadyRecording mengembalikan rekaman siap paling baru dari satu kamera.
+func (s *Store) LatestReadyRecording(ctx context.Context, cameraID int64) (Recording, error) {
+	return scanRecording(s.db.QueryRowContext(ctx, recordingCols+
+		`WHERE camera_id = ? AND status = 'ready' ORDER BY started_at DESC, id DESC LIMIT 1`, cameraID))
+}
+
 // maxSegment membatasi pencarian mundur, supaya indeks (camera_id, started_at) tetap terpakai.
 const maxSegment = time.Hour
 
