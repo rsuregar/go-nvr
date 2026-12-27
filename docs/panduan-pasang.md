@@ -136,6 +136,20 @@ sudo systemctl restart cctv-server
 
 Server tidak bisa melapor bila VPS-nya sendiri mati. Untuk itu daftarkan `https://cctv.sekolah.sch.id/healthz` ke layanan pemantau luar.
 
+## 3b. VPS yang sudah memakai CloudPanel
+
+Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
+
+1. Di CloudPanel: **Add Site → Create a Reverse Proxy**, domain `netra.alakhyar.sch.id`, Reverse Proxy Url `http://127.0.0.1:18080`, lalu pasang sertifikatnya.
+2. Di Mac: `deploy/kirim-cloudpanel.sh pengguna@server`.
+3. Di server: `sudo bash ~/netra-pasang/pasang.sh email@pemilik "Nama"`. Buka link yang dicetak untuk membuat kata sandi.
+
+Memperbarui: ulangi langkah 2 lalu `sudo bash ~/netra-pasang/pasang.sh`. Lupa kata sandi: `sudo netra invite --email email@pemilik`.
+
+Google Drive belum disambungkan (`DRIVE_OFF=1` di `/etc/netra/server.env`), jadi rekaman belum disimpan.
+
+Di belakang Cloudflare, batas percobaan masuk per alamat dihitung per alamat Cloudflare. Supaya memakai alamat asli, tambahkan di Vhost situs itu (blok `server`): baris `set_real_ip_from` untuk tiap rentang di <https://www.cloudflare.com/ips/> dan `real_ip_header CF-Connecting-IP;`.
+
 ## 4. Gedung
 
 IP WireGuard yang dipakai:
