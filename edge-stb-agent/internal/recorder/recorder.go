@@ -29,14 +29,16 @@ type Options struct {
 
 const stopGrace = 5 * time.Second
 
-// Args adalah argumen FFmpeg. MP4 terfragmentasi tetap terbaca bila listrik mati.
+// Args adalah argumen FFmpeg. MP4 terfragmentasi yang langsung ditulis tetap terbaca bila listrik mati.
 func Args(rtspURL, runDir string, segmentSeconds int) []string {
 	return []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error",
 		"-rtsp_transport", "tcp", "-timeout", "10000000", "-i", rtspURL,
 		"-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-b:a", "64k",
 		"-f", "segment", "-segment_time", strconv.Itoa(segmentSeconds), "-segment_format", "mp4",
-		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof",
+		// flush_packets: tanpa ini FFmpeg menahan ratusan KB di memori sebelum menulis,
+		// sehingga listrik mati pada gambar berbitrate rendah menghilangkan semuanya.
+		"-segment_format_options", "movflags=+frag_keyframe+empty_moov+default_base_moof:flush_packets=1",
 		"-reset_timestamps", "1", "-strftime", "1", filepath.Join(runDir, "%Y%m%dT%H%M%SZ.mp4"),
 	}
 }

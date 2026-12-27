@@ -51,8 +51,8 @@ for _ in $(seq 1 50); do
 done
 kill -0 "$server" 2>/dev/null || { echo "mediamtx gagal menyala" >&2; exit 1; }
 
-# testsrc2 menampilkan penghitung waktu di gambar.
-ffmpeg -nostdin -hide_banner -loglevel error -re -f lavfi -i testsrc2=size=640x360:rate=15 \
+# testsrc2 menampilkan penghitung waktu di gambar. FAKECAM_SOURCE=color=c=black: meniru gambar diam berbitrate rendah.
+ffmpeg -nostdin -hide_banner -loglevel error -re -f lavfi -i "${FAKECAM_SOURCE:-testsrc2=}size=640x360:rate=15" \
   ${audio_in[@]+"${audio_in[@]}"} "${video[@]}" ${audio[@]+"${audio[@]}"} \
   -f rtsp -rtsp_transport tcp "$url" >&2 &
 pids+=("$!")

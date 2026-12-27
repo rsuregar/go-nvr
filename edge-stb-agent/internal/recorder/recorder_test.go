@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,7 +23,7 @@ func TestArgs(t *testing.T) {
 	want := strings.Fields(`-nostdin -hide_banner -loglevel error -rtsp_transport tcp -timeout 10000000 -i rtsp://x/1
 		-map 0:v:0 -map 0:a:0? -c:v copy -c:a aac -b:a 64k
 		-f segment -segment_time 300 -segment_format mp4
-		-segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof
+		-segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof:flush_packets=1
 		-reset_timestamps 1 -strftime 1 /d/%Y%m%dT%H%M%SZ.mp4`)
 	if got := Args("rtsp://x/1", "/d", 300); !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
@@ -258,5 +259,23 @@ func TestLogsNeverContainPassword(t *testing.T) {
 	stop()
 	if s := logs.String(); strings.Contains(s, "KODE") || !strings.Contains(s, "***@10.0.0.9") {
 		t.Errorf("log: %s", s)
+	}
+}
+
+// Gambar diam berbitrate rendah: tanpa flush, FFmpeg menahan ratusan KB di memori.
+func TestLowBitrateReachesDisk(t *testing.T) {
+	port := freePort(t)
+	t.Setenv("FAKECAM_SOURCE", "color=c=black:")
+	url, _ := fakeCamera(t, "h264", "none", port)
+	o := options(t)
+	o.SegmentSeconds = 300
+	start(t, url, o, &runs{})
+	waitFor(t, 20*time.Second, "file rekaman", func() bool { return len(segments(t, o)) == 1 })
+	time.Sleep(8 * time.Second)
+	file := segments(t, o)[0]
+	out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file).CombinedOutput()
+	seconds, _ := strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+	if err != nil || seconds < 3 {
+		t.Fatalf("yang sudah ada di disk hanya %.1f detik (%v: %s)", seconds, err, out)
 	}
 }
