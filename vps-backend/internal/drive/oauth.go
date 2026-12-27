@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -21,6 +22,10 @@ import (
 
 // scope hanya memberi akses ke file yang dibuat aplikasi ini sendiri.
 const scope = "https://www.googleapis.com/auth/drive.file"
+
+// refreshTimeout membatasi penyegaran token. Tanpa batas, satu sambungan yang menggantung
+// menahan semua panggilan Drive yang menunggu token.
+var refreshTimeout = 30 * time.Second
 
 func loadConfig(clientFile string) (*oauth2.Config, error) {
 	b, err := os.ReadFile(clientFile)
@@ -106,7 +111,8 @@ func NewClient(ctx context.Context, clientFile, tokenFile string) (*Client, erro
 	if err := json.Unmarshal(b, &tok); err != nil {
 		return nil, err
 	}
-	src := &savingSource{src: cfg.TokenSource(ctx, &tok), path: tokenFile, last: tok.AccessToken}
+	refresh := context.WithValue(ctx, oauth2.HTTPClient, &http.Client{Timeout: refreshTimeout})
+	src := &savingSource{src: cfg.TokenSource(refresh, &tok), path: tokenFile, last: tok.AccessToken}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout = 30 * time.Second
 	return &Client{HTTP: &http.Client{Transport: &oauth2.Transport{Source: src, Base: tr}},
@@ -128,8 +134,9 @@ func (s *savingSource) Token() (*oauth2.Token, error) {
 		return nil, err
 	}
 	if tok.AccessToken != s.last {
+		// Token yang baru tetap sah walau tidak bisa disimpan; dicoba lagi pada penyegaran berikutnya.
 		if err := saveToken(s.path, tok); err != nil {
-			return nil, err
+			slog.Error("token Drive tidak bisa disimpan", "err", err)
 		}
 		s.last = tok.AccessToken
 	}

@@ -126,3 +126,74 @@ func TestLoginFlow(t *testing.T) {
 		t.Fatalf("%+v", tok)
 	}
 }
+
+// expiredToken menyiapkan token kedaluwarsa, sehingga panggilan pertama harus menyegarkannya.
+func expiredToken(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "token.json")
+	if err := saveToken(p, &oauth2.Token{AccessToken: "lama", RefreshToken: "segar", Expiry: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestUnwritableTokenStillWorks(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/token" {
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"access_token":"baru","token_type":"Bearer","expires_in":3600}`)
+			return
+		}
+		io.WriteString(w, r.Header.Get("Authorization"))
+	}))
+	defer srv.Close()
+	tokenFile := expiredToken(t)
+	dir := filepath.Dir(tokenFile)
+	os.Chmod(dir, 0o500)
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	c, err := NewClient(t.Context(), clientFile(t, srv.URL), tokenFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := c.HTTP.Get(srv.URL + "/x")
+	if err != nil {
+		t.Fatalf("Drive harus tetap bisa dipakai: %v", err)
+	}
+	defer res.Body.Close()
+	if body, _ := io.ReadAll(res.Body); string(body) != "Bearer baru" {
+		t.Errorf("%q", body)
+	}
+}
+
+func TestRefreshHasTimeout(t *testing.T) {
+	if refreshTimeout != 30*time.Second {
+		t.Errorf("batas bawaan %v", refreshTimeout)
+	}
+	old := refreshTimeout
+	refreshTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { refreshTimeout = old })
+	hang := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	defer srv.Close()
+	defer close(hang)
+	c, err := NewClient(t.Context(), clientFile(t, srv.URL), expiredToken(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		res, err := c.HTTP.Get(srv.URL + "/x")
+		if err == nil {
+			res.Body.Close()
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("harus gagal")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("penyegaran token menggantung")
+	}
+}
