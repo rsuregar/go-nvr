@@ -180,6 +180,12 @@ func TestWebFiles(t *testing.T) {
 		w.Header().Get("Cache-Control") != "private, no-cache" { // tanpa ini Cloudflare menahan skrip lama sesudah diperbarui
 		t.Errorf("%s %v", w.Body, w.Header())
 	}
+	// Peramban yang pernah masuk tidak boleh lagi dibujuk lewat http biasa.
+	for _, path := range []string{"/", "/api/me"} {
+		if got := get(path).Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
+			t.Errorf("%s: HSTS %q", path, got)
+		}
+	}
 	if get("/api/me").Body.String() != "api" || get("/healthz").Body.String() != "api" || get("/tidak-ada").Code != 404 {
 		t.Error("rute salah")
 	}

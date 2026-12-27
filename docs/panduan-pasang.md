@@ -150,7 +150,7 @@ Memperbarui: `deploy/kirim-cloudpanel.sh netra`. Lupa kata sandi atau link kedal
 
 Google Drive belum disambungkan (`DRIVE_OFF=1` di `server.env`), jadi rekaman belum disimpan.
 
-Di belakang Cloudflare, batas percobaan masuk per alamat dihitung per alamat Cloudflare. Supaya memakai alamat asli, tambahkan di Vhost situs itu (blok `server`): baris `set_real_ip_from` untuk tiap rentang di <https://www.cloudflare.com/ips/> dan `real_ip_header CF-Connecting-IP;`.
+Di belakang Cloudflare, CloudPanel sudah meneruskan alamat asli pengunjung, jadi tidak perlu mengubah Vhost. Batas salah masuk: 5 kali per akun dari satu alamat, 20 kali per alamat, dan 50 kali per akun dari semua alamat, dalam 15 menit.
 
 ## 4. Gedung
 

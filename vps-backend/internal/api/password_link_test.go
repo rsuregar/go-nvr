@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -92,5 +93,20 @@ func TestPasswordLinkDisabledUser(t *testing.T) {
 
 	if code, _ := e.setPassword(token, newPassword); code != 404 {
 		t.Errorf("akun nonaktif: %d", code)
+	}
+}
+
+// Sandi yang diganti atau akun yang dinonaktifkan menghanguskan link yang belum dipakai.
+func TestPasswordLinkDiesWhenAccountChanges(t *testing.T) {
+	e := newEnv(t)
+	session := e.session()
+	for i, change := range []map[string]any{{"password": "diganti-admin-1"}, {"disabled": true}} {
+		token, id := e.link(fmt.Sprintf("orang%d@contoh.id", i), time.Hour)
+		user := fmt.Sprintf("/api/users/%d", id)
+		e.want(e.do("PATCH", user, change, cookie(session)), 204, "")
+		e.want(e.do("PATCH", user, map[string]any{"disabled": false}, cookie(session)), 204, "")
+		if code, _ := e.setPassword(token, newPassword); code != 404 {
+			t.Errorf("%v: link masih berlaku: %d", change, code)
+		}
 	}
 }

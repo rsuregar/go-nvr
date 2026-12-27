@@ -142,7 +142,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	defer s.kickViewers() // setelah sesinya dicabut di bawah
 	// Ganti password atau nonaktif memutus perangkat lain; sesi yang sedang dipakai tetap.
+	// Link "buat kata sandi" yang belum dipakai ikut hangus.
 	if in.Password != nil || (u.Disabled && !wasDisabled) {
+		if err := s.Store.DeletePasswordLink(r.Context(), u.ID); err != nil {
+			failErr(w, r, err)
+			return
+		}
 		var keep int64
 		if self {
 			keep = c.session.ID

@@ -73,6 +73,36 @@ func TestLoginLimitPerIP(t *testing.T) {
 	e.want(e.login(adminEmail, password, from(99, "198.51.100.8")), 200, "")
 }
 
+// Orang lain yang salah menebak sandi tidak boleh mengunci pemilik akun di luar.
+func TestLoginLimitDoesNotLockOwnerOut(t *testing.T) {
+	e := newEnv(t)
+	attacker, owner := header("X-Forwarded-For", "198.51.100.7"), header("X-Forwarded-For", "203.0.113.9")
+	for range 5 {
+		e.want(e.login(adminEmail, "salah-sekali", attacker), 401, "")
+	}
+	e.want(e.login(adminEmail, password, attacker), 429, "")
+	e.want(e.login(adminEmail, password, owner), 200, "")
+}
+
+// Tebakan yang disebar ke banyak alamat tetap berbatas.
+func TestLoginLimitAcrossAddresses(t *testing.T) {
+	e := newEnv(t)
+	for i := range 50 {
+		e.want(e.login(adminEmail, "salah-sekali", header("X-Forwarded-For", fmt.Sprintf("198.51.100.%d", i/5))), 401, "")
+	}
+	e.want(e.login(adminEmail, password, header("X-Forwarded-For", "203.0.113.9")), 429, "")
+}
+
+// Satu pelanggan IPv6 memegang satu /64 penuh: berganti alamat di dalamnya bukan orang baru.
+func TestLoginLimitPerIPv6Network(t *testing.T) {
+	e := newEnv(t)
+	for i := range 20 {
+		e.want(e.login(fmt.Sprintf("u%d@contoh.id", i), "salah-sekali", header("X-Forwarded-For", fmt.Sprintf("2001:db8:1:2::%x", i+1))), 401, "")
+	}
+	e.want(e.login(adminEmail, password, header("X-Forwarded-For", "2001:db8:1:2:ffff::1")), 429, "")
+	e.want(e.login(adminEmail, password, header("X-Forwarded-For", "2001:db8:1:3::1")), 200, "")
+}
+
 func TestSessionSlides(t *testing.T) {
 	e := newEnv(t)
 	c := e.session()

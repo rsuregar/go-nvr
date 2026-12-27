@@ -29,13 +29,14 @@ type Server struct {
 	LiveWait time.Duration // nol berarti liveWait
 	ClipDir  string        // folder sementara klip; kosong berarti folder sementara sistem
 
-	watched    watchers
-	shots      snapshots
-	shotSlots  chan struct{}
-	clips      atomic.Int32 // klip yang sedang disusun
-	loginMu    sync.Mutex
-	emailLimit *auth.Limiter
-	ipLimit    *auth.Limiter
+	watched      watchers
+	shots        snapshots
+	shotSlots    chan struct{}
+	clips        atomic.Int32 // klip yang sedang disusun
+	loginMu      sync.Mutex
+	accountLimit *auth.Limiter // per akun dan alamat
+	emailLimit   *auth.Limiter // per akun dari semua alamat
+	ipLimit      *auth.Limiter
 
 	pairs          pairings
 	pairStartLimit *auth.Limiter // permintaan kode TV per alamat
@@ -97,7 +98,10 @@ func (s *Server) routes() []route {
 // Handler merangkai semua endpoint. Dipanggil sekali.
 func (s *Server) Handler() http.Handler {
 	s.shotSlots = make(chan struct{}, maxSnapshots)
-	s.emailLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
+	// Batas ketat dihitung per alamat, supaya orang lain yang salah menebak tidak mengunci pemilik
+	// akun di luar. Batas per akun menahan tebakan yang disebar ke banyak alamat.
+	s.accountLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
+	s.emailLimit = auth.NewLimiter(50, 15*time.Minute, s.Now)
 	s.ipLimit = auth.NewLimiter(20, 15*time.Minute, s.Now)
 	s.pairStartLimit = auth.NewLimiter(10, pairLife, s.Now)
 	s.pairCodeLimit = auth.NewLimiter(10, pairLife, s.Now)

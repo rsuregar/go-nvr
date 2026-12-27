@@ -75,7 +75,7 @@ func (s *Server) startPairing(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip := clientIP(r)
+	ip := limitKey(clientIP(r))
 	if s.pairStartLimit.Blocked(ip) {
 		fail(w, http.StatusTooManyRequests, "too_many_attempts")
 		return
