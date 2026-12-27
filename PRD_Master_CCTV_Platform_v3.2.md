@@ -171,7 +171,7 @@ File lokal itu sendiri adalah antreannya, jadi folder `pending_webhooks/` di v3.
 - Rekaman: garis waktu 24 jam di bawah video. Bagian berisi rekaman berwarna, bagian kosong polos, garis penanda menunjukkan posisi putar.
 - HP: daftar kamera dengan gambar, tab bawah Pantau / Rekaman / Akun.
 
-**Desain antarmuka (P):** pemilik ingin desain UI web, HP, dan TV dibuat di folder `design/`, menyusul. Halaman yang dibangun sebelum itu mengikuti sketsa di bab ini dan disesuaikan setelah desain disetujui.
+**Desain antarmuka (P):** pemilik ingin desain UI web, HP, dan TV dibuat sebagai canvas artifact Claude Design, menyusul. Halaman yang dibangun sebelum itu mengikuti sketsa di bab ini dan disesuaikan setelah desain disetujui.
 
 ### 8.1 Web dashboard (`web-dashboard`)
 HTML, Tailwind, dan JS biasa. CSS dibangun lebih dulu, tanpa CDN **(U)**.
