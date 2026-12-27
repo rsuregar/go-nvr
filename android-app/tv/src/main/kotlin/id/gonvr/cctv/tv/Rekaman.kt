@@ -1,6 +1,12 @@
 package id.gonvr.cctv.tv
 
 import androidx.compose.foundation.layout.Arrangement
+import id.gonvr.cctv.core.dayLabel
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
-import androidx.tv.material3.Button
 import androidx.tv.material3.Text
 import id.gonvr.cctv.core.Cctv
 import id.gonvr.cctv.core.CctvViewModel
@@ -39,7 +44,6 @@ import id.gonvr.cctv.core.seek
 import id.gonvr.cctv.core.zoneOf
 import java.time.Instant
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 /** Rekaman dikendalikan dengan tombol remote; TV tidak bisa mengunduh. */
@@ -92,25 +96,31 @@ fun Rekaman(vm: CctvViewModel) {
         go((at ?: from).plusSeconds(minutes * 60))
     }
 
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { camera = (camera + vm.sites.size - 1) % vm.sites.size }) { Text("◀") }
-            Text(site.title)
-            Button(onClick = { camera = (camera + 1) % vm.sites.size }) { Text("▶") }
-            Button(onClick = { back++ }) { Text("Hari sebelumnya") }
-            Text(DateTimeFormatter.ofPattern("d MMM yyyy").format(date))
-            Button(onClick = { back-- }, enabled = back > 0) { Text("Hari sesudahnya") }
+            Column(Modifier.weight(1f)) {
+                Text("Rekaman", color = Cctv.Dim, fontSize = 12.sp)
+                Text(site.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            TvButton("‹ Kamera", { camera = (camera + vm.sites.size - 1) % vm.sites.size })
+            TvButton("Kamera ›", { camera = (camera + 1) % vm.sites.size })
+            TvButton("‹ Hari", { back++ })
+            Text(dayLabel(date, LocalDate.now(zone)), Modifier.padding(horizontal = 6.dp), fontSize = 14.sp)
+            TvButton("Hari ›", { back-- }, enabled = back > 0)
         }
         VideoSurface(player, controls = false, Modifier.weight(1f).fillMaxWidth().testTag("rec-video"))
         Timeline(list ?: emptyList(), from, to, at, onPick = ::go)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { jump(-10) }) { Text("-10 mnt") }
-            Button(onClick = { jump(-1) }) { Text("-1 mnt") }
-            Button(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Text("Putar / jeda") }
-            Button(onClick = { jump(1) }) { Text("+1 mnt") }
-            Button(onClick = { jump(10) }) { Text("+10 mnt") }
-            Button(onClick = { speed = if (speed >= 4f) 1f else speed * 2 }) { Text("${speed.toInt()}x") }
-            Text(at?.let { clock(it, zone) } ?: "--:--:--", Modifier.testTag("rec-clock"))
+            TvButton("-10 mnt", { jump(-10) })
+            TvButton("-1 mnt", { jump(-1) })
+            TvButton("Putar / jeda", { if (player.isPlaying) player.pause() else player.play() }, Modifier.focusRequester(first), selected = true)
+            TvButton("+1 mnt", { jump(1) })
+            TvButton("+10 mnt", { jump(10) })
+            TvButton("${speed.toInt()}x", { speed = if (speed >= 4f) 1f else speed * 2 })
+            Text(at?.let { clock(it, zone) } ?: "--:--:--", Modifier.padding(start = 8.dp).testTag("rec-clock"), fontFamily = FontFamily.Monospace)
             when {
                 list == null -> Text("Memuat...", color = Cctv.Dim)
                 list!!.isEmpty() -> Text("Tidak ada rekaman pada tanggal ini.", color = Cctv.Dim)

@@ -6,7 +6,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -31,7 +30,10 @@ class AlurTest {
     }
 
     private fun shot(name: String) {
+        // Gambar dari server dimuat di thread latar; layar tes baru digambar ulang saat ditunggu.
         Thread.sleep(1500)
+        app.waitForIdle()
+        Thread.sleep(500)
         val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use {
             // screencap, bukan takeScreenshot(): yang itu mengembalikan null di emulator tanpa GPU.
@@ -60,11 +62,22 @@ class AlurTest {
             await(hasTestTag("camera-gerbang"))
         }
 
+        // Layar penuh, lalu kembali dua kali ke beranda.
+        app.onNodeWithTag("camera-gerbang").performClick()
+        app.onNodeWithTag("full").performClick()
+        await(hasTestTag("live-playing"), 90)
+        shot("3-live-penuh")
+        repeat(2) { app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; app.waitForIdle() }
+        await(hasTestTag("camera-gerbang"))
+
+        app.onNodeWithTag("multi").performClick()
         app.onNodeWithTag("layout-4").performClick()
         await(hasTestTag("live-playing"), 90)
         shot("4-kisi")
+        app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        await(hasTestTag("nav-rekaman"))
 
-        app.onNodeWithText("Rekaman").performClick()
+        app.onNodeWithTag("nav-rekaman").performClick()
         await(hasTestTag("segment-0"), 120)
         await(
             SemanticsMatcher("jam putar tampil") { node ->
@@ -74,7 +87,7 @@ class AlurTest {
         )
         shot("5-rekaman")
 
-        app.onNodeWithText("Akun").performClick()
+        app.onNodeWithTag("nav-akun").performClick()
         shot("6-akun")
         app.onNodeWithTag("logout").performClick()
         await(hasTestTag("login"))

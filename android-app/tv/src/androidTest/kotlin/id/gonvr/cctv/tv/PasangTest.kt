@@ -1,11 +1,13 @@
 package id.gonvr.cctv.tv
 
 import android.os.ParcelFileDescriptor
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,11 +49,14 @@ class PasangTest {
     }
 
     private fun await(tag: String, seconds: Int = 60) {
-        app.waitUntil(seconds * 1000L) { app.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+        app.waitUntil(seconds * 1000L) { app.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun shot(name: String) {
+        // Gambar dari server dimuat di thread latar; layar tes baru digambar ulang saat ditunggu.
         Thread.sleep(1500)
+        app.waitForIdle()
+        Thread.sleep(500)
         val dir = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use {
             // screencap, bukan takeScreenshot(): yang itu mengembalikan null di emulator tanpa GPU.
@@ -60,10 +65,21 @@ class PasangTest {
         }
     }
 
+    /** Tombol TV tidak menanggapi sentuhan, jadi yang dipanggil aksinya. */
+    private fun press(tag: String) {
+        app.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+    }
+
+    /** Tombol remote sungguhan: membuktikan fokus ada di tempat yang benar. */
+    private fun remote(key: Int) {
+        app.waitForIdle()
+        instrumentation.sendKeyDownUpSync(key)
+    }
+
     @Test fun pasangLiveRekaman() {
         app.onNodeWithTag("server").performTextClearance()
         app.onNodeWithTag("server").performTextInput(arg("server"))
-        app.onNodeWithTag("connect").performClick()
+        press("connect")
         await("user-code")
         shot("tv-1-kode")
         val code = app.onNodeWithTag("user-code").fetchSemanticsNode().config[SemanticsProperties.Text].first().text
@@ -72,15 +88,32 @@ class PasangTest {
         await("camera-gerbang")
         await("live-playing", 90)
         shot("tv-2-pantau")
-        app.onNodeWithTag("camera-gerbang").performClick()
+
+        // OK pada remote membuka kamera yang difokus; Kembali menutupnya.
+        remote(KeyEvent.KEYCODE_DPAD_CENTER)
+        await("solo")
         await("live-playing", 90)
         shot("tv-3-penuh")
-        app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        remote(KeyEvent.KEYCODE_BACK)
+        await("camera-gerbang")
 
-        await("recordings")
-        app.onNodeWithTag("recordings").performClick()
+        // Tombol Menu: ke multikamera.
+        remote(KeyEvent.KEYCODE_MENU)
+        await("grid-bar")
+        await("live-playing", 90)
+        shot("tv-4-multi")
+
+        press("account")
+        shot("tv-5-akun")
+
+        press("recordings")
         await("rec-video")
-        Thread.sleep(8000)
-        shot("tv-4-rekaman")
+        // Jam berjalan berarti rekaman benar-benar diputar.
+        app.waitUntil(120_000) {
+            app.onAllNodes(hasTestTag("rec-clock"), useUnmergedTree = true).fetchSemanticsNodes().any { node ->
+                node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.none { it.text.startsWith("--") } == true
+            }
+        }
+        shot("tv-6-rekaman")
     }
 }

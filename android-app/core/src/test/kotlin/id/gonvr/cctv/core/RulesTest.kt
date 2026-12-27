@@ -1,5 +1,6 @@
 package id.gonvr.cctv.core
 
+import java.time.ZoneId
 import java.time.Instant
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -39,5 +40,35 @@ class RulesTest {
         assertEquals(0 to 30_000L, seek(list, Instant.parse("2026-12-27T00:00:30Z")))
         assertEquals(1 to 0L, seek(list, Instant.parse("2026-12-27T00:02:00Z")))
         assertNull(seek(list, Instant.parse("2026-12-27T01:00:00Z")))
+    }
+
+    private val smp = Workspace(1, "smp", "SMP", "Asia/Jakarta")
+    private val sd = Workspace(2, "sd", "SD", "Asia/Jakarta")
+    private fun site(w: Workspace, id: Long, name: String, recording: Boolean = true) =
+        Site(w, Camera(id, name.lowercase(), name, recording = recording))
+    private val sites = listOf(site(smp, 1, "Gerbang"), site(smp, 2, "Parkir", recording = false), site(sd, 3, "Lobi"))
+
+    @Test fun saringGedungNamaDanYangTidakMerekam() {
+        assertEquals(sites, filterSites(sites, 0L, "", onlyStopped = false))
+        assertEquals(listOf(3L), filterSites(sites, 2L, "", onlyStopped = false).map { it.camera.id })
+        assertEquals(listOf(1L), filterSites(sites, 0L, "gerb", onlyStopped = false).map { it.camera.id })
+        assertEquals(listOf(2L), filterSites(sites, 1L, "", onlyStopped = true).map { it.camera.id })
+    }
+
+    @Test fun geserKameraTetapDiGedungYangSama() {
+        assertEquals(2L, neighbor(sites, 1L, 1)?.camera?.id)
+        assertEquals(1L, neighbor(sites, 2L, -1)?.camera?.id)
+        assertNull(neighbor(sites, 2L, 1))
+        assertNull(neighbor(sites, 3L, -1))
+        assertNull(neighbor(sites, 99L, 1))
+    }
+
+    @Test fun namaHariDanRentangJam() {
+        val today = LocalDate.parse("2026-12-28")
+        assertEquals("Hari ini", dayLabel(today, today))
+        assertEquals("Kemarin", dayLabel(today.minusDays(1), today))
+        assertEquals("25 Des", dayLabel(LocalDate.parse("2026-12-25"), today))
+        val start = Instant.parse("2026-12-28T04:10:00Z")
+        assertEquals("11.10 – 11.15", timeRange(start, 300_000, ZoneId.of("Asia/Jakarta")))
     }
 }

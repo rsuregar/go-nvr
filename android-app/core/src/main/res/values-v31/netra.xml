@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.Netra" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/netra_night</item>
+        <item name="android:windowSplashScreenBackground">@color/netra_night</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/netra_accent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/netra_launcher_foreground</item>
+    </style>
+</resources>

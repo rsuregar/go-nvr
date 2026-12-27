@@ -33,7 +33,6 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.activity.compose)
     implementation(libs.compose.material3)
-    implementation(libs.compose.icons)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)
     androidTestImplementation(libs.androidx.junit)

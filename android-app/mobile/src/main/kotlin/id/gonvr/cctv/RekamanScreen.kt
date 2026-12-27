@@ -1,6 +1,20 @@
 package id.gonvr.cctv
 
 import android.provider.DocumentsContract
+import id.gonvr.cctv.core.timeRange
+import id.gonvr.cctv.core.dayLabel
+import id.gonvr.cctv.core.Icons
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -16,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -32,7 +47,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,9 +80,8 @@ import kotlinx.coroutines.delay
 private val CLIP_LENGTHS = listOf(30 to "30 dtk", 60 to "1 menit", 120 to "2 menit", 300 to "5 menit")
 
 @Composable
-fun RekamanScreen(vm: CctvViewModel) {
+fun RekamanScreen(vm: CctvViewModel, camera: Long, onCamera: (Long) -> Unit, startAt: Instant?) {
     val api = vm.api ?: return
-    var camera by rememberSaveable { mutableLongStateOf(0L) }
     val site = vm.sites.find { it.camera.id == camera } ?: vm.sites.firstOrNull()
     if (site == null) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Belum ada kamera.", color = Cctv.Dim) }
@@ -84,6 +97,7 @@ fun RekamanScreen(vm: CctvViewModel) {
     var at by remember { mutableStateOf<Instant?>(null) }
     var speed by remember { mutableFloatStateOf(1f) }
 
+    var picking by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val player = remember(api) { cctvPlayer(context, api.headers()) }
     DisposableEffect(player) { onDispose { player.release() } }
@@ -98,6 +112,8 @@ fun RekamanScreen(vm: CctvViewModel) {
         player.setMediaItems(found.map { MediaItem.fromUri(api.streamUrl(it.id)) })
         player.prepare()
         player.playWhenReady = found.isNotEmpty()
+        // Dibuka dari "Rekaman hari ini": langsung ke jam yang dipilih.
+        startAt?.let { time -> seek(found, time)?.let { (i, offset) -> player.seekTo(i, offset) } }
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     LaunchedEffect(player) {
@@ -142,29 +158,32 @@ fun RekamanScreen(vm: CctvViewModel) {
     }
     val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
-    var picking by remember { mutableStateOf(false) }
     var clipAt by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        ScreenHeader("Rekaman", onBack = null, subtitle = site.title)
+        val today = LocalDate.now(zone)
+        Row(
+            Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).horizontalScroll(rememberScrollState()),
+            Arrangement.spacedBy(8.dp),
+            Alignment.CenterVertically,
+        ) {
             var open by remember { mutableStateOf(false) }
-            Box(Modifier.weight(1f)) {
-                OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag("camera-picker")) {
-                    Text(site.title, maxLines = 1)
-                }
+            Box {
+                Pill(site.camera.name, false, { open = true }, Modifier.testTag("camera-picker"))
                 DropdownMenu(open, { open = false }) {
-                    for (s in vm.sites) DropdownMenuItem(text = { Text(s.title) }, onClick = { camera = s.camera.id; open = false })
+                    for (s in vm.sites) DropdownMenuItem(text = { Text(s.title) }, onClick = { onCamera(s.camera.id); open = false })
                 }
             }
-            TextButton(onClick = { day = date.minusDays(1).toString() }) { Text("‹") }
-            TextButton(onClick = { picking = true }) { Text(DateTimeFormatter.ofPattern("d MMM").format(date)) }
-            TextButton(onClick = { day = date.plusDays(1).toString() }, enabled = date < LocalDate.now(zone)) { Text("›") }
+            for (d in listOf(today, today.minusDays(1))) Pill(dayLabel(d, today), date == d, { day = d.toString() })
+            val other = date != today && date != today.minusDays(1)
+            Pill(if (other) dayLabel(date, today) else "Tanggal lain", other, { picking = true })
         }
         VideoSurface(player, controls = true, Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("rec-video"))
         Timeline(list ?: emptyList(), from, to, at, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), ::go)
         Row(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(at?.let { clock(it, zone) } ?: "--:--:--", Modifier.weight(1f).testTag("rec-clock"))
-            for (s in listOf(1f, 2f, 4f)) FilterChip(speed == s, { speed = s }, { Text("${s.toInt()}x") })
+            for (s in listOf(1f, 2f, 4f)) Pill("${s.toInt()}x", speed == s, { speed = s })
         }
         if (site.camera.canDownload) {
             val current = list?.getOrNull(index)
@@ -176,6 +195,7 @@ fun RekamanScreen(vm: CctvViewModel) {
                         }
                     },
                     enabled = current != null && !saving,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cctv.Link),
                 ) { Text("Unduh potongan ini") }
                 Button(onClick = { clipAt = clock(at ?: from, zone) }, enabled = !list.isNullOrEmpty() && !saving) {
                     Text(if (saving) "Mengunduh..." else "Buat klip")
@@ -190,11 +210,22 @@ fun RekamanScreen(vm: CctvViewModel) {
                 itemsIndexed(found, key = { _, r -> r.id }) { i, r ->
                     val start = Instant.parse(r.startedAt)
                     Row(
-                        Modifier.fillMaxWidth().clickable { player.seekTo(i, 0); player.play() }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("segment-$i"),
-                        Arrangement.SpaceBetween,
+                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (i == index) Cctv.Raised else Cctv.Panel)
+                            .clickable { player.seekTo(i, 0); player.play() }.padding(horizontal = 14.dp, vertical = 10.dp).testTag("segment-$i"),
+                        Arrangement.spacedBy(12.dp),
+                        Alignment.CenterVertically,
                     ) {
-                        Text(clock(start, zone) + if (r.timeUncertain) " (jam STB belum pasti)" else "", color = if (i == index) Cctv.Accent else Cctv.Text)
-                        Text("${r.durationMs / 1000} dtk", color = Cctv.Dim)
+                        Column(Modifier.weight(1f)) {
+                            Text(timeRange(start, r.durationMs, zone), fontWeight = FontWeight.Bold)
+                            Text(
+                                if (r.timeUncertain) "jam STB belum pasti" else "${r.durationMs / 1000} dtk",
+                                color = Cctv.Dim, fontSize = 12.sp,
+                            )
+                        }
+                        Box(Modifier.size(36.dp).background(Cctv.Accent, CircleShape), Alignment.Center) {
+                            Icon(Icons.Play, contentDescription = "Putar", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
             }

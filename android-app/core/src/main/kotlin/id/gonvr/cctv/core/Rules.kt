@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Live dicoba berurutan; versi _h264 diolah server hanya bila ada yang menonton. */
 fun liveUrls(api: Api, site: Site): List<String> = listOf("", "_h264").map { suffix ->
@@ -60,3 +61,29 @@ fun seek(list: List<Recording>, at: Instant): Pair<Int, Long>? {
     }
     return null
 }
+
+/** Daftar beranda: gedung (0 = semua), potongan nama, dan hanya yang tidak merekam. */
+fun filterSites(sites: List<Site>, workspace: Long, query: String, onlyStopped: Boolean): List<Site> = sites.filter {
+    (workspace == 0L || it.workspace.id == workspace) &&
+        it.camera.name.contains(query.trim(), ignoreCase = true) &&
+        (!onlyStopped || !it.camera.recording)
+}
+
+/** Kamera sebelah (step -1 atau 1) di gedung yang sama; null di ujung. */
+fun neighbor(sites: List<Site>, camera: Long, step: Int): Site? {
+    val current = sites.find { it.camera.id == camera } ?: return null
+    val building = sites.filter { it.workspace.id == current.workspace.id }
+    return building.getOrNull(building.indexOf(current) + step)
+}
+
+private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("id-ID"))
+private val SHORT = DateTimeFormatter.ofPattern("HH.mm")
+
+fun dayLabel(date: LocalDate, today: LocalDate): String = when (date) {
+    today -> "Hari ini"
+    today.minusDays(1) -> "Kemarin"
+    else -> DAY.format(date)
+}
+
+fun timeRange(start: Instant, durationMs: Long, zone: ZoneId): String =
+    "${SHORT.format(start.atZone(zone))} – ${SHORT.format(start.plusMillis(durationMs).atZone(zone))}"

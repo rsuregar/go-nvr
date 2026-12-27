@@ -1,6 +1,19 @@
 package id.gonvr.cctv.tv
 
 import android.os.Build
+import id.gonvr.cctv.core.NetraTile
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,8 +40,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Button
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import id.gonvr.cctv.core.Api
 import id.gonvr.cctv.core.ApiException
@@ -45,6 +56,7 @@ fun PairScreen(vm: CctvViewModel) {
     var round by remember { mutableIntStateOf(0) }
     var pairing by remember { mutableStateOf<Pairing?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var typing by remember { mutableStateOf(false) }
 
     fun connect() {
         val url = serverUrl(server, allowPlainHttp = BuildConfig.DEBUG)
@@ -75,27 +87,45 @@ fun PairScreen(vm: CctvViewModel) {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(48.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-        Text("Pasang TV ini", style = MaterialTheme.typography.headlineMedium)
-        val code = pairing
+    val serverField = remember { FocusRequester() }
+    LaunchedEffect(pairing == null) { if (pairing == null) runCatching { serverField.requestFocus() } }
+
+    val code = pairing
+    // Saat mengetik alamat, isinya di atas: keyboard layar menutupi separuh bawah.
+    val vertical = if (code == null) Alignment.Top else Alignment.CenterVertically
+    Column(Modifier.fillMaxSize().padding(40.dp), Arrangement.spacedBy(14.dp, vertical), Alignment.CenterHorizontally) {
+        NetraTile(44.dp)
+        Text(if (code == null) "Pasang TV ini" else "Hubungkan TV ini", fontSize = 27.sp, fontWeight = FontWeight.Bold)
         if (code == null) {
-            Text("Alamat server")
+            Text("Ketik alamat server NETRA.", color = Cctv.Soft)
             BasicTextField(
                 server, { server = it },
-                textStyle = TextStyle(color = Cctv.Text, fontSize = 22.sp),
+                textStyle = TextStyle(color = Cctv.Text, fontSize = 18.sp),
                 cursorBrush = SolidColor(Cctv.Accent),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { connect() }),
-                modifier = Modifier.width(520.dp).border(2.dp, Cctv.Dim).padding(14.dp).testTag("server"),
+                modifier = Modifier.width(420.dp).focusRequester(serverField).onFocusChanged { typing = it.isFocused }
+                    .background(Cctv.Panel, RoundedCornerShape(10.dp))
+                    .border(2.dp, if (typing) Color.White else Cctv.Edge, RoundedCornerShape(10.dp))
+                    .padding(14.dp).testTag("server"),
             )
-            Button(onClick = ::connect, modifier = Modifier.testTag("connect")) { Text("Minta kode") }
+            TvButton("Minta kode", ::connect, Modifier.testTag("connect"), selected = true)
         } else {
-            Text("Di HP atau komputer, buka:")
-            Text("${api?.base}pair", color = Cctv.Accent, style = MaterialTheme.typography.titleLarge)
-            Text("Masuk, lalu ketik kode ini:")
-            Text(code.userCode, style = MaterialTheme.typography.displayLarge, modifier = Modifier.testTag("user-code"))
-            Button(onClick = { pairing = null; api = null }) { Text("Ganti alamat") }
+            Text("Di HP atau komputer buka ${api?.base}pair, masuk, lalu ketik kode ini:", color = Cctv.Soft)
+            Text(
+                code.userCode,
+                Modifier.background(Cctv.Panel, RoundedCornerShape(18.dp)).padding(horizontal = 36.dp, vertical = 14.dp).testTag("user-code"),
+                fontSize = 64.sp, fontFamily = FontFamily.Monospace, letterSpacing = 8.sp,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).background(Cctv.Accent, CircleShape))
+                Text("Menunggu persetujuan · kode berlaku ${code.expiresIn / 60} menit", color = Cctv.Dim)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvButton("Buat kode baru", { pairing = null; round++ })
+                TvButton("Ganti alamat", { pairing = null; api = null })
+            }
         }
         (error ?: vm.message)?.let { Text(it, color = Cctv.Bad) }
     }

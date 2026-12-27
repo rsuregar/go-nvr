@@ -7,7 +7,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Keadaan masuk dan daftar kamera, dipakai aplikasi HP dan TV. */
 class CctvViewModel(app: Application) : AndroidViewModel(app) {
@@ -79,10 +81,13 @@ class CctvViewModel(app: Application) : AndroidViewModel(app) {
         idleMinutes = minutes
     }
 
-    /** Menjalankan permintaan; sesi yang habis mengembalikan ke layar masuk. */
-    suspend fun <T> call(block: suspend (Api) -> T): T? {
-        val current = api ?: return null
-        return try {
+    /**
+     * Menjalankan permintaan; sesi yang habis mengembalikan ke layar masuk. Selalu kembali di thread
+     * utama: pemanggilnya menyentuh pemutar video, dan dispatcher tes Compose tidak menjamin itu.
+     */
+    suspend fun <T> call(block: suspend (Api) -> T): T? = withContext(Dispatchers.Main.immediate) {
+        val current = api ?: return@withContext null
+        try {
             block(current)
         } catch (e: Unauthorized) {
             if (api === current) clear(e.message)

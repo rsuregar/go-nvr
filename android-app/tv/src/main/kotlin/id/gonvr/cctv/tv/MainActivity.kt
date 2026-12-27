@@ -18,7 +18,7 @@ import id.gonvr.cctv.core.CctvViewModel
 
 private val colors = darkColorScheme(
     primary = Cctv.Accent,
-    onPrimary = Cctv.Background,
+    onPrimary = androidx.compose.ui.graphics.Color.White,
     background = Cctv.Background,
     onBackground = Cctv.Text,
     surface = Cctv.Panel,

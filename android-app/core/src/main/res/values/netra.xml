@@ -1,0 +1,7 @@
+<resources>
+    <color name="netra_accent">#2F6BEF</color>
+    <color name="netra_night">#0F1216</color>
+    <style name="Theme.Netra" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/netra_night</item>
+    </style>
+</resources>
