@@ -4,7 +4,7 @@
 # Yang TIDAK diuji: pembangunan APK asli dan GitHub asli.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d "${TMPDIR:-/tmp}/cctv-rilis.XXXXXX")
+work=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/cctv-rilis.XXXXXX")" && pwd) # TMPDIR Mac berakhiran /
 trap 'rm -rf "$work"' EXIT
 fail() { echo "GAGAL: $*" >&2; [ -f "$work/keluaran" ] && sed 's/^/    /' "$work/keluaran" >&2; exit 1; }
 
@@ -83,7 +83,7 @@ grep -qx "ORG_GRADLE_PROJECT_android.injected.signing.store.password=sandi-uji-1
 ! grep '^gradle ' "$CATATAN" | grep -q sandi-uji || fail "sandi terlihat di argumen gradle"
 grep -q "gh release create v1.2.3 " "$CATATAN" || fail "rilis tidak dibuat"
 grep -q -- "--target $(git rev-parse HEAD)" "$CATATAN" || fail "tag tidak menunjuk komit yang dibangun"
-for f in cctv-mobile-v1.2.3.apk cctv-tv-v1.2.3.apk SHA256SUMS; do
+for f in netra-mobile-v1.2.3.apk netra-tv-v1.2.3.apk SHA256SUMS; do
   grep -qx "unggah $f" "$CATATAN" || fail "$f tidak diunggah"
 done
 ! grep -q sandi-uji "$work/keluaran" || fail "sandi tercetak"

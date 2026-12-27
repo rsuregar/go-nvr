@@ -49,7 +49,7 @@ class ApiTest {
         assertThrows(Unauthorized::class.java) { runBlocking { api.me() } }
         reply("<html>halaman lain</html>")
         val other = assertThrows(ApiException::class.java) { runBlocking { api.me() } }
-        assertEquals("Alamat itu bukan server CCTV.", other.message)
+        assertEquals("Alamat itu bukan server NETRA.", other.message)
     }
 
     @Test fun pairing() = runBlocking {

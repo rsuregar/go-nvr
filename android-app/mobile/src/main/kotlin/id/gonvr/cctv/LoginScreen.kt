@@ -41,7 +41,7 @@ fun LoginScreen(vm: CctvViewModel) {
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, androidx.compose.ui.Alignment.CenterVertically),
     ) {
-        Text("Masuk CCTV", style = MaterialTheme.typography.headlineSmall)
+        Text("Masuk NETRA", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             server, { server = it },
             label = { Text("Alamat server") },

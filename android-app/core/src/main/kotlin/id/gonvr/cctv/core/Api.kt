@@ -150,7 +150,7 @@ class Api(val base: HttpUrl, var token: String? = null, client: OkHttpClient = O
         } catch (e: IOException) {
             throw ApiException(0, "Server tidak bisa dihubungi.")
         } catch (e: IllegalArgumentException) { // balasan bukan dari server CCTV
-            throw ApiException(0, "Alamat itu bukan server CCTV.")
+            throw ApiException(0, "Alamat itu bukan server NETRA.")
         }
     }
 

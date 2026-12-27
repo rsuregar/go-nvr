@@ -50,7 +50,7 @@ for app in mobile tv; do
   # Tanpa tanda tangan, gradle menamainya -release-unsigned.apk: berhenti di sini.
   apk=android-app/$app/build/outputs/apk/release/$app-release.apk
   [ -f "$apk" ] || stop "APK $app tidak bertanda tangan; tidak ada yang diunggah"
-  cp "$apk" "$dist/cctv-$app-v$version.apk"
+  cp "$apk" "$dist/netra-$app-v$version.apk"
 done
 (cd "$dist" && shasum -a 256 ./*.apk >SHA256SUMS)
 gh release create "v$version" "$dist"/* --target "$(git rev-parse HEAD)" --title "v$version" --generate-notes
