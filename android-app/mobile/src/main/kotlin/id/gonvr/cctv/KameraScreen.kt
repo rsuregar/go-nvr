@@ -52,13 +52,14 @@ import id.gonvr.cctv.core.Icons
 import id.gonvr.cctv.core.NetraTile
 import id.gonvr.cctv.core.Site
 import id.gonvr.cctv.core.filterSites
+import id.gonvr.cctv.core.scopes
 
 /** Beranda: pintasan, saringan gedung, dan kartu kamera bergambar. */
 @Composable
 fun KameraScreen(
     vm: CctvViewModel,
-    building: Long,
-    onBuilding: (Long) -> Unit,
+    scope: String,
+    onScope: (String) -> Unit,
     onOpen: (Site) -> Unit,
     onRecordings: (Site?) -> Unit,
     onClip: () -> Unit,
@@ -68,10 +69,10 @@ fun KameraScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var onlyStopped by rememberSaveable { mutableStateOf(false) }
     var columns by rememberSaveable { mutableStateOf(2) }
-    val buildings = vm.sites.map { it.workspace }.distinctBy { it.id }
-    val selected = if (buildings.any { it.id == building }) building else 0L
+    val choices = scopes(vm.sites, vm.groups)
+    val selected = if (choices.any { it.key == scope }) scope else ""
     val stopped = vm.sites.count { !it.camera.recording }
-    val cards = filterSites(vm.sites, selected, query, onlyStopped && stopped > 0)
+    val cards = filterSites(vm.sites, vm.groups, selected, query, onlyStopped && stopped > 0)
 
     LazyVerticalGrid(
         GridCells.Fixed(columns),
@@ -110,10 +111,7 @@ fun KameraScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp)) {
-                        if (buildings.size > 1) {
-                            BuildingTab("Semua", selected == 0L) { onBuilding(0L) }
-                            for (b in buildings) BuildingTab(b.name, selected == b.id) { onBuilding(b.id) }
-                        }
+                        for (choice in choices) ScopeTab(choice.name, selected == choice.key) { onScope(choice.key) }
                     }
                     IconTap(Icons.Rows, if (columns == 2) "Tampilkan satu kolom" else "Tampilkan dua kolom", { columns = 3 - columns })
                 }
@@ -125,7 +123,8 @@ fun KameraScreen(
             }
         }
         items(cards, key = { it.camera.id }) { site ->
-            CameraCard(vm, site, if (columns == 2) 118 else 200, onOpen, onRecordings)
+            // Di kelompok, kamera dari gedung berbeda bisa bernama sama: tampilkan gedungnya.
+            CameraCard(vm, site, selected.startsWith("g:"), if (columns == 2) 118 else 200, onOpen, onRecordings)
         }
     }
 }
@@ -144,7 +143,7 @@ private fun Shortcut(label: String, icon: ImageVector, tint: Color, modifier: Mo
 }
 
 @Composable
-private fun BuildingTab(name: String, selected: Boolean, onClick: () -> Unit) {
+private fun ScopeTab(name: String, selected: Boolean, onClick: () -> Unit) {
     Column(
         Modifier.height(44.dp).selectable(selected, role = Role.Tab, onClick = onClick),
         Arrangement.Center,
@@ -156,7 +155,7 @@ private fun BuildingTab(name: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun CameraCard(vm: CctvViewModel, site: Site, height: Int, onOpen: (Site) -> Unit, onRecordings: (Site?) -> Unit) {
+private fun CameraCard(vm: CctvViewModel, site: Site, showBuilding: Boolean, height: Int, onOpen: (Site) -> Unit, onRecordings: (Site?) -> Unit) {
     val api = vm.api ?: return
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().height(height.dp).clip(RoundedCornerShape(16.dp)).background(Cctv.Panel)) {
@@ -172,6 +171,7 @@ private fun CameraCard(vm: CctvViewModel, site: Site, height: Int, onOpen: (Site
             ) {
                 StatusLine(site.camera.recording)
                 Text(site.camera.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (showBuilding) Text(site.workspace.name, fontSize = 12.sp, color = Cctv.Soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.align(Alignment.BottomEnd)) {

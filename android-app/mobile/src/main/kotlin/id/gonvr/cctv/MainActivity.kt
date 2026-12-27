@@ -102,7 +102,7 @@ private val TABS = listOf(
 @Composable
 private fun Home(vm: CctvViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var building by rememberSaveable { mutableLongStateOf(0L) }
+    var scope by rememberSaveable { mutableStateOf("") } // gedung atau kelompok yang dipilih
     var open by rememberSaveable { mutableLongStateOf(0L) } // kamera yang sedang dibuka; 0 = tidak ada
     var multi by rememberSaveable { mutableStateOf(false) }
     var full by rememberSaveable { mutableStateOf(false) }
@@ -145,13 +145,13 @@ private fun Home(vm: CctvViewModel) {
         when {
             watched != null && full -> {
                 BackHandler { full = false }
-                FullLive(vm, watched, onBack = { full = false }, onCamera = { open = it.camera.id })
+                FullLive(vm, watched, scope, onBack = { full = false }, onCamera = { open = it.camera.id })
             }
             watched != null -> {
                 BackHandler { open = 0L }
                 Box(Modifier.safeDrawingPadding()) {
                     CameraScreen(
-                        vm, watched,
+                        vm, watched, scope,
                         onBack = { open = 0L },
                         onCamera = { open = it.camera.id },
                         onFull = { full = true },
@@ -164,15 +164,15 @@ private fun Home(vm: CctvViewModel) {
             multi -> {
                 BackHandler { multi = false }
                 Box(Modifier.safeDrawingPadding()) {
-                    MultiScreen(vm, building, onBack = { multi = false }, onOpen = { open = it.camera.id })
+                    MultiScreen(vm, scope, onBack = { multi = false }, onOpen = { open = it.camera.id })
                 }
             }
             else -> Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Box(Modifier.weight(1f)) {
                     when (tab) {
                         0 -> KameraScreen(
-                            vm, building,
-                            onBuilding = { building = it },
+                            vm, scope,
+                            onScope = { scope = it },
                             onOpen = { open = it.camera.id },
                             onRecordings = { recordings(it?.camera?.id ?: 0L) },
                             onClip = { clip(0L) },

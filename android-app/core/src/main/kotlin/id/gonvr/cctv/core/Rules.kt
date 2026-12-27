@@ -62,18 +62,36 @@ fun seek(list: List<Recording>, at: Instant): Pair<Int, Long>? {
     return null
 }
 
-/** Daftar beranda: gedung (0 = semua), potongan nama, dan hanya yang tidak merekam. */
-fun filterSites(sites: List<Site>, workspace: Long, query: String, onlyStopped: Boolean): List<Site> = sites.filter {
-    (workspace == 0L || it.workspace.id == workspace) &&
-        it.camera.name.contains(query.trim(), ignoreCase = true) &&
-        (!onlyStopped || !it.camera.recording)
+/** Cakupan yang bisa dipilih: "" semua, "w:<id>" satu gedung, "g:<id>" satu kelompok. */
+data class Scope(val key: String, val name: String)
+
+fun scopes(sites: List<Site>, groups: List<Group>): List<Scope> {
+    val buildings = sites.map { it.workspace }.distinctBy { it.id }
+    val visible = sites.map { it.camera.id }.toSet()
+    val used = groups.filter { group -> group.cameraIds.any { it in visible } }
+    if (buildings.size < 2 && used.isEmpty()) return emptyList()
+    return listOf(Scope("", "Semua")) + buildings.map { Scope("w:${it.id}", it.name) } + used.map { Scope("g:${it.id}", it.name) }
 }
 
-/** Kamera sebelah (step -1 atau 1) di gedung yang sama; null di ujung. */
-fun neighbor(sites: List<Site>, camera: Long, step: Int): Site? {
+/** Kamera dalam satu cakupan. Gedung atau kelompok yang sudah hilang atau kosong berarti semua. */
+fun inScope(sites: List<Site>, groups: List<Group>, scope: String): List<Site> {
+    val id = scope.substringAfter(':', "").toLongOrNull() ?: return sites
+    val members = if (scope.startsWith("g:")) groups.find { it.id == id }?.cameraIds.orEmpty().toSet() else null
+    return sites.filter { if (members == null) it.workspace.id == id else it.camera.id in members }.ifEmpty { sites }
+}
+
+/** Daftar beranda: cakupan, potongan nama, dan hanya yang tidak merekam. */
+fun filterSites(sites: List<Site>, groups: List<Group>, scope: String, query: String, onlyStopped: Boolean): List<Site> =
+    inScope(sites, groups, scope).filter {
+        it.camera.name.contains(query.trim(), ignoreCase = true) && (!onlyStopped || !it.camera.recording)
+    }
+
+/** Kamera sebelah (step -1 atau 1) di kelompok yang sedang dipilih, atau di gedungnya; null di ujung. */
+fun neighbor(sites: List<Site>, groups: List<Group>, scope: String, camera: Long, step: Int): Site? {
     val current = sites.find { it.camera.id == camera } ?: return null
-    val building = sites.filter { it.workspace.id == current.workspace.id }
-    return building.getOrNull(building.indexOf(current) + step)
+    val group = if (scope.startsWith("g:")) inScope(sites, groups, scope) else emptyList()
+    val list = if (current in group) group else sites.filter { it.workspace.id == current.workspace.id }
+    return list.getOrNull(list.indexOf(current) + step)
 }
 
 private val DAY = DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("id-ID"))

@@ -100,6 +100,8 @@ class Api(val base: HttpUrl, var token: String? = null, client: OkHttpClient = O
     /** Semua kamera aktif yang boleh dilihat, urut gedung lalu nama. */
     suspend fun sites(): List<Site> = workspaces().flatMap { w -> cameras(w.id).filter { it.isActive }.map { Site(w, it) } }
 
+    suspend fun groups(): List<Group> = get("api/groups")
+
     suspend fun recordings(camera: Long, from: Instant, to: Instant): List<Recording> =
         get("api/cameras/$camera/recordings", "from" to from.toString(), "to" to to.toString())
 

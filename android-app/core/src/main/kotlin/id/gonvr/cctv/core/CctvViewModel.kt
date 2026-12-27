@@ -21,6 +21,8 @@ class CctvViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var sites by mutableStateOf<List<Site>>(emptyList())
         private set
+    var groups by mutableStateOf<List<Group>>(emptyList())
+        private set
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
         private set
@@ -68,6 +70,7 @@ class CctvViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() = act {
         me = it.me()
         sites = it.sites()
+        groups = it.groups()
     }
 
     fun logout() {
@@ -107,6 +110,7 @@ class CctvViewModel(app: Application) : AndroidViewModel(app) {
         api = null
         me = null
         sites = emptyList()
+        groups = emptyList()
         message = reason
     }
 }

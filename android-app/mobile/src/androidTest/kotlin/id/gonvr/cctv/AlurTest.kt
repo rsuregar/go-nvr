@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -68,6 +69,14 @@ class AlurTest {
         await(hasTestTag("live-playing"), 90)
         shot("3-live-penuh")
         repeat(2) { app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; app.waitForIdle() }
+        await(hasTestTag("camera-gerbang"))
+
+        // Kelompok "Parkiran" (dibuat skrip uji): satu kamera tiap gedung.
+        app.onNodeWithText("Parkiran").performClick()
+        await(hasTestTag("camera-lobi"))
+        app.onNodeWithTag("camera-gerbang").assertDoesNotExist()
+        shot("2-kelompok")
+        app.onNodeWithText("Semua").performClick()
         await(hasTestTag("camera-gerbang"))
 
         app.onNodeWithTag("multi").performClick()

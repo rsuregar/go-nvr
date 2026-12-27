@@ -75,6 +75,12 @@ class ApiTest {
             liveUrls(api, sites[0]).map { it.removePrefix(server.url("/").toString()) })
     }
 
+    @Test fun groupsList() = runBlocking {
+        reply("""[{"id":4,"name":"Parkir","camera_ids":[5,9]}]""")
+        assertEquals(listOf(Group(4, "Parkir", listOf(5, 9))), api.groups())
+        assertEquals("/api/groups", server.takeRequest().path)
+    }
+
     @Test fun clipReportsGap() = runBlocking {
         server.enqueue(MockResponse().setBody("video").addHeader("X-Clip-Gap-Seconds", "12"))
         val out = ByteArrayOutputStream()

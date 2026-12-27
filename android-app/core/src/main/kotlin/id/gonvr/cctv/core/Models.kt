@@ -26,6 +26,10 @@ data class Site(val workspace: Workspace, val camera: Camera) {
     val title: String get() = "${workspace.name} - ${camera.name}"
 }
 
+/** Kelompok: daftar kamera dari gedung mana saja, dibuat di web. */
+@Serializable
+data class Group(val id: Long, val name: String, @SerialName("camera_ids") val cameraIds: List<Long>)
+
 @Serializable
 data class Recording(
     val id: Long,

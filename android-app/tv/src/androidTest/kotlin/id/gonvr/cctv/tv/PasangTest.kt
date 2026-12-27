@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -102,6 +103,12 @@ class PasangTest {
         await("grid-bar")
         await("live-playing", 90)
         shot("tv-4-multi")
+
+        // Kelompok "Parkiran" (dibuat skrip uji): satu kamera tiap gedung.
+        app.onNodeWithText("Parkiran").performSemanticsAction(SemanticsActions.OnClick)
+        await("camera-lobi")
+        app.onNodeWithTag("camera-gerbang").assertDoesNotExist()
+        shot("tv-4-kelompok")
 
         press("account")
         shot("tv-5-akun")

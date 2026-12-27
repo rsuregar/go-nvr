@@ -99,7 +99,7 @@ camera() { # camera <gedung> <kode> <port>  -> id
 }
 c1=$(camera "$ws" gerbang $cam1)
 c2=$(camera "$ws" parkir $cam2)
-camera "$ws2" lobi $cam1 >/dev/null
+c3=$(camera "$ws2" lobi $cam1)
 
 "$root/testkit/fakecam.sh" h264 aac $cam1 >"$work/cam1.log" 2>&1 &
 pids+=("$!")
@@ -184,6 +184,8 @@ echo "ok 8 - penonton pergi: STB berhenti menyiarkan"
 echo "E2E LIVE LULUS dalam $SECONDS detik"
 
 if [ -n "$keep" ]; then
+  # Contoh kelompok lintas gedung untuk mencoba tampilan web, HP, dan TV.
+  post /api/groups "{\"name\":\"Parkiran\",\"camera_ids\":[$c2,$c3]}" >/dev/null
   echo "buka $base  email: $email  sandi: $password  (Ctrl-C untuk berhenti)"
   wait
 fi

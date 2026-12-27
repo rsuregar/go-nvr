@@ -41,17 +41,20 @@ import id.gonvr.cctv.core.IdleGate
 import id.gonvr.cctv.core.Icons
 import id.gonvr.cctv.core.LivePlayer
 import id.gonvr.cctv.core.Site
-import id.gonvr.cctv.core.filterSites
+import id.gonvr.cctv.core.inScope
 import id.gonvr.cctv.core.gridShape
 import id.gonvr.cctv.core.liveUrls
+import id.gonvr.cctv.core.scopes
 import kotlinx.coroutines.launch
 
 /** Banyak kamera live dalam satu layar; geser untuk halaman berikutnya. */
 @Composable
-fun MultiScreen(vm: CctvViewModel, building: Long, onBack: () -> Unit, onOpen: (Site) -> Unit) {
+fun MultiScreen(vm: CctvViewModel, scope: String, onBack: () -> Unit, onOpen: (Site) -> Unit) {
     var size by rememberSaveable { mutableIntStateOf(4) }
-    val sites = filterSites(vm.sites, building, "", onlyStopped = false).ifEmpty { vm.sites }
-    val name = sites.map { it.workspace.name }.distinct().singleOrNull() ?: "Semua gedung"
+    val sites = inScope(vm.sites, vm.groups, scope)
+    val grouped = scope.startsWith("g:")
+    val name = scopes(vm.sites, vm.groups).find { it.key == scope && scope.isNotEmpty() }?.name
+        ?: sites.map { it.workspace.name }.distinct().singleOrNull() ?: "Semua gedung"
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Multi layar", onBack, subtitle = name)
         Row(
@@ -69,16 +72,16 @@ fun MultiScreen(vm: CctvViewModel, building: Long, onBack: () -> Unit, onOpen: (
                 }
             }
         }
-        if (sites.isEmpty()) Empty("Belum ada kamera.") else LiveGrid(vm, sites, size, onOpen)
+        if (sites.isEmpty()) Empty("Belum ada kamera.") else LiveGrid(vm, sites, size, grouped, onOpen)
     }
 }
 
 @Composable
-private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, onOpen: (Site) -> Unit) {
+private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, grouped: Boolean, onOpen: (Site) -> Unit) {
     val api = vm.api ?: return
     val pages = sites.chunked(size)
     val pager = rememberPagerState { pages.size }
-    val scope = rememberCoroutineScope()
+    val coroutines = rememberCoroutineScope()
     val config = LocalConfiguration.current
     val (columns, rows) = gridShape(size, config.screenHeightDp >= config.screenWidthDp)
     IdleGate(vm.idleMinutes, Modifier.fillMaxSize(), stopped = { Stopped(vm.idleMinutes, it) }) {
@@ -99,7 +102,7 @@ private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, onOpen: (S
                                 Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
                                     if (showing) LivePlayer(liveUrls(api, site), api.headers(), muted = true, Modifier.fillMaxSize())
                                     Text(
-                                        site.camera.name,
+                                        if (grouped) site.title else site.camera.name,
                                         Modifier.padding(3.dp).background(Color(0xB80A0C0F), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                                         fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     )
@@ -113,9 +116,9 @@ private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, onOpen: (S
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.Center, Alignment.CenterVertically) {
                 val page = pager.currentPage
-                IconTap(Icons.Previous, "Halaman sebelumnya", { scope.launch { pager.animateScrollToPage(page - 1) } }, background = Cctv.Panel, enabled = page > 0)
+                IconTap(Icons.Previous, "Halaman sebelumnya", { coroutines.launch { pager.animateScrollToPage(page - 1) } }, background = Cctv.Panel, enabled = page > 0)
                 Text("Halaman ${page + 1} dari ${pages.size}", Modifier.padding(horizontal = 14.dp), color = Cctv.Soft, fontSize = 12.sp, textAlign = TextAlign.Center)
-                IconTap(Icons.Next, "Halaman berikutnya", { scope.launch { pager.animateScrollToPage(page + 1) } }, background = Cctv.Panel, enabled = page < pages.size - 1)
+                IconTap(Icons.Next, "Halaman berikutnya", { coroutines.launch { pager.animateScrollToPage(page + 1) } }, background = Cctv.Panel, enabled = page < pages.size - 1)
             }
         }
     }

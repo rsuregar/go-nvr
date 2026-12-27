@@ -69,6 +69,7 @@ private val Scrim = Color(0x990A0C0F)
 fun CameraScreen(
     vm: CctvViewModel,
     site: Site,
+    scope: String,
     onBack: () -> Unit,
     onCamera: (Site) -> Unit,
     onFull: () -> Unit,
@@ -79,7 +80,7 @@ fun CameraScreen(
     IdleGate(vm.idleMinutes, Modifier.fillMaxSize(), stopped = { Stopped(vm.idleMinutes, it) }) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(site.camera.name, onBack, subtitle = site.workspace.name)
-            LiveBox(vm, site, onCamera, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            LiveBox(vm, site, scope, onCamera, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 IconTap(Icons.FullScreen, "Layar penuh", onFull, Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag("full"), Scrim)
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly) {
@@ -98,6 +99,7 @@ fun CameraScreen(
 private fun LiveBox(
     vm: CctvViewModel,
     site: Site,
+    scope: String,
     onCamera: (Site) -> Unit,
     modifier: Modifier,
     extra: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
@@ -105,7 +107,7 @@ private fun LiveBox(
     val api = vm.api ?: return
     var paused by rememberSaveable(site.camera.id) { mutableStateOf(false) }
     var muted by rememberSaveable { mutableStateOf(false) }
-    Box(modifier.background(Color.Black).swipeCamera(vm, site, onCamera)) {
+    Box(modifier.background(Color.Black).swipeCamera(vm, site, scope, onCamera)) {
         // Dijeda berarti pemutar dibuang: STB berhenti menyiarkan.
         if (paused) {
             Empty("Dijeda")
@@ -133,12 +135,13 @@ private fun LiveBadge(modifier: Modifier) {
     }
 }
 
-private fun Modifier.swipeCamera(vm: CctvViewModel, site: Site, onCamera: (Site) -> Unit) = pointerInput(site.camera.id, vm.sites) {
+private fun Modifier.swipeCamera(vm: CctvViewModel, site: Site, scope: String, onCamera: (Site) -> Unit) =
+    pointerInput(site.camera.id, vm.sites, vm.groups, scope) {
     var moved = 0f
     detectHorizontalDragGestures(
         onDragStart = { moved = 0f },
         onDragEnd = {
-            if (kotlin.math.abs(moved) > 80) neighbor(vm.sites, site.camera.id, if (moved < 0) 1 else -1)?.let(onCamera)
+            if (kotlin.math.abs(moved) > 80) neighbor(vm.sites, vm.groups, scope, site.camera.id, if (moved < 0) 1 else -1)?.let(onCamera)
         },
     ) { _, amount -> moved += amount }
 }
@@ -189,7 +192,7 @@ private fun Today(vm: CctvViewModel, site: Site, onRecordings: (Instant?) -> Uni
 
 /** Layar penuh mendatar; ketuk untuk menampilkan atau menyembunyikan tombol. */
 @Composable
-fun FullLive(vm: CctvViewModel, site: Site, onBack: () -> Unit, onCamera: (Site) -> Unit) {
+fun FullLive(vm: CctvViewModel, site: Site, scope: String, onBack: () -> Unit, onCamera: (Site) -> Unit) {
     val activity = LocalContext.current as Activity
     val view = LocalView.current
     DisposableEffect(Unit) {
@@ -211,7 +214,7 @@ fun FullLive(vm: CctvViewModel, site: Site, onBack: () -> Unit, onCamera: (Site)
             if (paused) Empty("Dijeda") else LivePlayer(liveUrls(api, site), api.headers(), muted, Modifier.fillMaxSize())
             // Lapisan sentuh di atas video: pemutar tidak meneruskan ketukan.
             Box(
-                Modifier.fillMaxSize().swipeCamera(vm, site, onCamera)
+                Modifier.fillMaxSize().swipeCamera(vm, site, scope, onCamera)
                     .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = "Tampilkan tombol") { controls = !controls },
             )
             if (controls) {

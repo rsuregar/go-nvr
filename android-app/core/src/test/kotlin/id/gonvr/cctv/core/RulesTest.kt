@@ -48,19 +48,37 @@ class RulesTest {
         Site(w, Camera(id, name.lowercase(), name, recording = recording))
     private val sites = listOf(site(smp, 1, "Gerbang"), site(smp, 2, "Parkir", recording = false), site(sd, 3, "Lobi"))
 
-    @Test fun saringGedungNamaDanYangTidakMerekam() {
-        assertEquals(sites, filterSites(sites, 0L, "", onlyStopped = false))
-        assertEquals(listOf(3L), filterSites(sites, 2L, "", onlyStopped = false).map { it.camera.id })
-        assertEquals(listOf(1L), filterSites(sites, 0L, "gerb", onlyStopped = false).map { it.camera.id })
-        assertEquals(listOf(2L), filterSites(sites, 1L, "", onlyStopped = true).map { it.camera.id })
+    private val groups = listOf(Group(7, "Parkir", listOf(3, 2)), Group(8, "Kosong", listOf(99)))
+
+    @Test fun saringGedungKelompokNamaDanYangTidakMerekam() {
+        fun ids(scope: String, query: String = "", onlyStopped: Boolean = false) =
+            filterSites(sites, groups, scope, query, onlyStopped).map { it.camera.id }
+        assertEquals(listOf(1L, 2L, 3L), ids(""))
+        assertEquals(listOf(3L), ids("w:2"))
+        assertEquals(listOf(2L, 3L), ids("g:7"))
+        assertEquals(listOf(1L), ids("", "gerb"))
+        assertEquals(listOf(2L), ids("w:1", onlyStopped = true))
+        // Yang sudah hilang atau kosong berarti semua.
+        assertEquals(listOf(1L, 2L, 3L), ids("g:8"))
+        assertEquals(listOf(1L, 2L, 3L), ids("w:9"))
     }
 
-    @Test fun geserKameraTetapDiGedungYangSama() {
-        assertEquals(2L, neighbor(sites, 1L, 1)?.camera?.id)
-        assertEquals(1L, neighbor(sites, 2L, -1)?.camera?.id)
-        assertNull(neighbor(sites, 2L, 1))
-        assertNull(neighbor(sites, 3L, -1))
-        assertNull(neighbor(sites, 99L, 1))
+    @Test fun pilihanCakupan() {
+        assertEquals(listOf("" to "Semua", "w:1" to "SMP", "w:2" to "SD", "g:7" to "Parkir"), scopes(sites, groups).map { it.key to it.name })
+        assertEquals(emptyList<Scope>(), scopes(sites.take(2), emptyList()))
+        assertEquals(listOf("", "w:1", "g:7"), scopes(sites.take(2), groups).map { it.key })
+    }
+
+    @Test fun geserKameraTetapDiGedungAtauKelompoknya() {
+        fun next(scope: String, camera: Long, step: Int) = neighbor(sites, groups, scope, camera, step)?.camera?.id
+        assertEquals(2L, next("", 1, 1))
+        assertEquals(1L, next("", 2, -1))
+        assertNull(next("", 2, 1))
+        assertNull(next("", 3, -1))
+        assertNull(next("", 99, 1))
+        assertEquals(3L, next("g:7", 2, 1)) // lintas gedung di dalam kelompok
+        assertNull(next("g:7", 3, 1))
+        assertEquals(2L, next("g:7", 1, 1)) // kamera di luar kelompok: ikut gedungnya
     }
 
     @Test fun namaHariDanRentangJam() {

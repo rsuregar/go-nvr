@@ -1,6 +1,9 @@
 package id.gonvr.cctv.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,10 +62,11 @@ import id.gonvr.cctv.core.Icons
 import id.gonvr.cctv.core.LivePlayer
 import id.gonvr.cctv.core.NetraTile
 import id.gonvr.cctv.core.Site
-import id.gonvr.cctv.core.filterSites
+import id.gonvr.cctv.core.inScope
 import id.gonvr.cctv.core.gridShape
 import id.gonvr.cctv.core.idleLabel
 import id.gonvr.cctv.core.liveUrls
+import id.gonvr.cctv.core.scopes
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -78,7 +81,7 @@ fun Home(vm: CctvViewModel) {
     var account by rememberSaveable { mutableStateOf(false) }
     var size by rememberSaveable { mutableIntStateOf(MAIN) }
     var multiSize by rememberSaveable { mutableIntStateOf(4) }
-    var building by rememberSaveable { mutableLongStateOf(0L) }
+    var scope by rememberSaveable { mutableStateOf("") } // gedung atau kelompok yang dipilih
     var page by rememberSaveable { mutableIntStateOf(0) }
     var full by remember { mutableStateOf<Site?>(null) }
     var focused by remember { mutableStateOf<Site?>(null) }
@@ -106,9 +109,9 @@ fun Home(vm: CctvViewModel) {
         return
     }
 
-    val buildings = vm.sites.map { it.workspace }.distinctBy { it.id }
-    val selected = if (buildings.any { it.id == building }) building else 0L
-    val sites = filterSites(vm.sites, selected, "", onlyStopped = false)
+    val choices = scopes(vm.sites, vm.groups)
+    val selected = if (choices.any { it.key == scope }) scope else ""
+    val sites = inScope(vm.sites, vm.groups, selected)
     val perPage = if (size == MAIN) 3 else size
     val pages = sites.chunked(perPage)
     val last = (pages.size - 1).coerceAtLeast(0)
@@ -156,14 +159,17 @@ fun Home(vm: CctvViewModel) {
 
         Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 18.dp, end = 32.dp, bottom = 14.dp), Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Column(Modifier.weight(1f)) {
-                    val name = buildings.find { it.id == selected }?.name ?: "Semua gedung"
+                Column(Modifier.widthIn(max = 300.dp)) {
+                    val name = choices.find { it.key == selected && selected.isNotEmpty() }?.name ?: "Semua gedung"
                     Text(if (size == MAIN) name else "Multikamera · $name", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Clock()
                 }
-                if (buildings.size > 1) {
-                    TvButton("Semua", { building = 0L; page = 0 }, selected = selected == 0L)
-                    for (b in buildings) TvButton(b.name, { building = b.id; page = 0 }, selected = selected == b.id)
+                // Gedung dan kelompok bisa banyak: barisnya bergeser mengikuti fokus.
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    Arrangement.spacedBy(6.dp, Alignment.End),
+                ) {
+                    for (choice in choices) TvButton(choice.name, { scope = choice.key; page = 0 }, selected = selected == choice.key)
                 }
             }
 
@@ -185,8 +191,9 @@ fun Home(vm: CctvViewModel) {
                         @Composable
                         fun tile(index: Int, modifier: Modifier, left: Boolean, right: Boolean, header: Boolean) {
                             val site = tiles.getOrNull(index) ?: return
+                            // Di kelompok, kamera dari gedung berbeda bisa bernama sama.
                             Tile(
-                                vm, site, header,
+                                vm, site, if (selected.startsWith("g:")) site.title else site.camera.name, header,
                                 modifier.testTag("camera-${site.camera.code}")
                                     .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                                     .onFocusChanged { if (it.hasFocus) focused = site }
@@ -236,7 +243,8 @@ fun Home(vm: CctvViewModel) {
                     Arrangement.spacedBy(4.dp),
                     Alignment.CenterVertically,
                 ) {
-                    Text(focused?.title.orEmpty(), Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Fokus lama bisa milik kamera yang sudah tersaring keluar.
+                    Text(tiles.find { it.camera.id == focused?.camera?.id }?.title.orEmpty(), Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     for (n in GRID_SIZES) TvButton("$n", { show(n) }, selected = n == size, padding = androidx.compose.foundation.layout.PaddingValues(horizontal = 9.dp))
                     Spacer(Modifier.width(6.dp))
                     TvButton("‹", { page-- }, enabled = page > 0)
@@ -298,14 +306,14 @@ private fun Aside(sites: List<Site>) {
 }
 
 @Composable
-private fun Tile(vm: CctvViewModel, site: Site, header: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(vm: CctvViewModel, site: Site, name: String, header: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val api = vm.api ?: return
     TvSurface(onClick, modifier, color = if (header) Cctv.Panel else Color.Black, shape = RoundedCornerShape(10.dp)) {
         Column(Modifier.fillMaxSize()) {
             if (header) {
                 Row(Modifier.height(20.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                     Dot(site.camera.recording)
-                    Text(site.camera.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
