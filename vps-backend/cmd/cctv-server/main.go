@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,18 +15,21 @@ import (
 
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/drive"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
 
 var commands = map[string]func(ctx context.Context, args []string) error{
 	"create-admin": createAdmin,
+	"drive-login":  driveLogin,
+	"drive-check":  driveCheck,
 }
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "pakai: cctv-server <create-admin> [opsi]")
+		fmt.Fprintln(os.Stderr, "pakai: cctv-server <create-admin|drive-login|drive-check> [opsi]")
 		os.Exit(2)
 	}
 	if err := commands[os.Args[1]](ctx, os.Args[2:]); err != nil {
@@ -83,4 +87,22 @@ func readPassword(prompt string) (string, error) {
 	b, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
 	return string(b), err
+}
+
+func driveLogin(ctx context.Context, _ []string) error {
+	cfg := config.Read()
+	if err := drive.Login(ctx, cfg.DriveClientFile, cfg.DriveTokenFile, os.Stdout); err != nil {
+		return err
+	}
+	fmt.Println("Token tersimpan di", cfg.DriveTokenFile)
+	return nil
+}
+
+func driveCheck(ctx context.Context, _ []string) error {
+	cfg := config.Read()
+	c, err := drive.NewClient(ctx, cfg.DriveClientFile, cfg.DriveTokenFile)
+	if err != nil {
+		return err
+	}
+	return drive.Check(ctx, c, http.DefaultClient, os.Stdout)
 }
