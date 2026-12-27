@@ -51,6 +51,11 @@ func (in userInput) apply(u *store.User) string {
 	return ""
 }
 
+// UserFields memeriksa nama dan email dengan aturan halaman Akun; nil berarti tidak diisi.
+func UserFields(u *store.User, name, email *string) (kind string) {
+	return userInput{Name: name, Email: email}.apply(u)
+}
+
 func (s *Server) userInPath(r *http.Request) (store.User, error) {
 	id, err := pathID(r)
 	if err != nil {

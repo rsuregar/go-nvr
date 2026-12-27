@@ -29,6 +29,7 @@ import (
 var commands = map[string]func(ctx context.Context, args []string) error{
 	"serve":        serve,
 	"create-admin": createAdmin,
+	"invite":       invite,
 	"drive-login":  driveLogin,
 	"drive-check":  driveCheck,
 	"alert-test":   alertTest,
@@ -38,7 +39,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "pakai: cctv-server <serve|create-admin|drive-login|drive-check|alert-test> [opsi]")
+		fmt.Fprintln(os.Stderr, "pakai: cctv-server <serve|create-admin|invite|drive-login|drive-check|alert-test> [opsi]")
 		os.Exit(2)
 	}
 	if err := commands[os.Args[1]](ctx, os.Args[2:]); err != nil {

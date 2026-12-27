@@ -57,6 +57,7 @@ func (s *Server) routes() []route {
 		{"GET /api/me", s.requireUser(s.me)},
 		{"GET /api/me/devices", s.requireUser(s.myDevices)},
 		{"DELETE /api/me/devices/{id}", s.requireUser(s.revokeMyDevice)},
+		{"POST /api/auth/password-link", s.usePasswordLink},
 		{"POST /api/auth/device", s.startPairing},
 		{"POST /api/auth/device/approve", s.requireUser(s.approvePairing)},
 		{"POST /api/auth/device/token", s.claimPairing},

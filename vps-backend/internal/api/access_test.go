@@ -218,6 +218,7 @@ func TestEveryRouteGuarded(t *testing.T) {
 	open := map[string]bool{"POST /api/auth/login": true, "POST /api/auth/logout": true,
 		"POST /api/auth/device": true, "POST /api/auth/device/token": true, // TV belum punya sesi: TestPairTV
 		"POST /api/live/mediamtx-auth": true, // hanya dari mesin ini: TestMediaMTXAuth
+		"POST /api/auth/password-link": true, // pemegang link belum punya sesi: TestPasswordLink*
 		"GET /healthz":                 true}
 	for _, r := range w.srv.routes() {
 		if open[r.pattern] || strings.Contains(r.pattern, " /api/edge/") {

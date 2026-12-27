@@ -36,9 +36,26 @@
             <button id="peek" type="button" aria-pressed="false" class="btn h-[46px] rounded-[10px] font-normal text-soft">Lihat</button>
           </span>
         </label>
+        <p id="login-notice" role="status" class="text-good" hidden></p>
         <p id="login-error" role="alert" class="text-bad" hidden></p>
         <button class="btn-primary h-12 rounded-xl">Masuk</button>
         <p class="text-[13px] text-muted">Lupa kata sandi? Minta admin membuatkan yang baru.</p>
+      </form>
+
+      <form id="password-form" class="flex w-full max-w-[360px] flex-col gap-4 text-sm" hidden>
+        <strong class="text-lg md:hidden">NETRA</strong>
+        <div>
+          <h1 class="text-[28px] font-bold">Buat kata sandi</h1>
+          <p class="text-muted">Minimal 12 karakter. Link ini hanya bisa dipakai sekali.</p>
+        </div>
+        <label class="flex flex-col gap-1.5 font-semibold">Kata sandi baru
+          <input name="password" type="password" autocomplete="new-password" required minlength="12" class="field h-[46px] bg-panel">
+        </label>
+        <label class="flex flex-col gap-1.5 font-semibold">Ulangi kata sandi
+          <input name="again" type="password" autocomplete="new-password" required class="field h-[46px] bg-panel">
+        </label>
+        <p id="password-error" role="alert" class="text-bad" hidden></p>
+        <button class="btn-primary h-12 rounded-xl">Simpan</button>
       </form>
     </section>
   </main>
