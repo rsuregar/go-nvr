@@ -9,7 +9,10 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
+	"strings"
 	"syscall"
+	_ "time/tzdata" // zona waktu tersedia walau VPS tidak memasang tzdata
 
 	"golang.org/x/term"
 
@@ -21,6 +24,7 @@ import (
 
 var commands = map[string]func(ctx context.Context, args []string) error{
 	"create-admin": createAdmin,
+	"seed":         seed,
 	"drive-login":  driveLogin,
 	"drive-check":  driveCheck,
 }
@@ -29,7 +33,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "pakai: cctv-server <create-admin|drive-login|drive-check> [opsi]")
+		fmt.Fprintln(os.Stderr, "pakai: cctv-server <create-admin|seed|drive-login|drive-check> [opsi]")
 		os.Exit(2)
 	}
 	if err := commands[os.Args[1]](ctx, os.Args[2:]); err != nil {
@@ -105,4 +109,34 @@ func driveCheck(ctx context.Context, _ []string) error {
 		return err
 	}
 	return drive.Check(ctx, c, http.DefaultClient, os.Stdout)
+}
+
+var slug = regexp.MustCompile(`^[a-z0-9-]{1,100}$`)
+
+// seed membuat satu gedung dan satu kamera. Pengganti sementara halaman Kelola (Tahap 3).
+func seed(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("seed", flag.ExitOnError)
+	workspace := fs.String("workspace", "", "slug gedung")
+	camera := fs.String("camera", "", "kode kamera")
+	rtsp := fs.String("rtsp", "", "URL RTSP main-stream")
+	fs.Parse(args)
+	if !slug.MatchString(*workspace) || !slug.MatchString(*camera) || !strings.HasPrefix(*rtsp, "rtsp://") {
+		return errors.New("--workspace dan --camera hanya a-z 0-9 -, --rtsp diawali rtsp://")
+	}
+	_, s, err := openStore()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	key, hash := auth.NewToken()
+	ws, err := s.CreateWorkspace(ctx, store.Workspace{Slug: *workspace, Name: *workspace, Timezone: "Asia/Jakarta"}, hash)
+	if err != nil {
+		return err
+	}
+	if _, err := s.CreateCamera(ctx, store.Camera{WorkspaceID: ws, Code: *camera, Name: *camera, RTSPURL: *rtsp, IsActive: true}); err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Kunci STB (hanya tampil sekali):")
+	fmt.Println(key)
+	return nil
 }

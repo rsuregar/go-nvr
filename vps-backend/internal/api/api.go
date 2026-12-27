@@ -12,6 +12,7 @@ import (
 
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/drive"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
 
@@ -19,6 +20,7 @@ const maxBody = 64 << 10
 
 type Server struct {
 	Store *store.Store
+	Drive *drive.Client
 	Cfg   config.Config
 	Now   func() time.Time
 
@@ -36,6 +38,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.requireUser(s.me))
+
+	mux.HandleFunc("GET /api/edge/config", s.requireEdge(s.edgeConfig))
+	mux.HandleFunc("POST /api/edge/uploads", s.requireEdge(s.edgeUpload))
+	mux.HandleFunc("POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete))
 	return mux
 }
 

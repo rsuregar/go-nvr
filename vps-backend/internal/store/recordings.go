@@ -46,6 +46,14 @@ func (s *Store) SetRecordingFile(ctx context.Context, id int64, gdriveID string)
 	return err
 }
 
+// UpdateRecordingFacts mengganti ukuran, md5, dan durasi selama rekaman belum lengkap.
+func (s *Store) UpdateRecordingFacts(ctx context.Context, id, size int64, md5 string, durationMS int64) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE recordings SET file_size = ?, md5 = ?, duration_ms = ? WHERE id = ? AND status <> 'ready'`,
+		size, md5, durationMS, id)
+	return err
+}
+
 func (s *Store) MarkReady(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE recordings SET status = 'ready', uploaded_at = UTC_TIMESTAMP(3) WHERE id = ? AND status <> 'ready'`, id)
