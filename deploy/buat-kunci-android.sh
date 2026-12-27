@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Dijalankan PEMILIK, sekali: membuat kunci tanda tangan APK dan menyimpannya sebagai secret GitHub.
-# Perlu: Java (keytool) dan GitHub CLI (gh) yang sudah masuk.
+# Dijalankan PEMILIK, sekali: membuat kunci tanda tangan APK di Mac, dipakai deploy/rilis-android.sh.
+# Perlu: Java (keytool). Kunci tidak diunggah ke mana pun.
 #
 #   deploy/buat-kunci-android.sh [berkas.jks]
 #
@@ -10,7 +10,6 @@ set -euo pipefail
 file=${1:-$HOME/cctv-android.jks}
 alias=cctv
 command -v keytool >/dev/null || { echo "perlu Java (keytool)" >&2; exit 1; }
-command -v gh >/dev/null || { echo "perlu GitHub CLI (gh)" >&2; exit 1; }
 [ ! -e "$file" ] || { echo "$file sudah ada; tidak ditimpa" >&2; exit 1; }
 
 read -rsp "Sandi kunci baru (minimal 8 huruf): " pass
@@ -25,8 +24,4 @@ umask 077
 keytool -genkeypair -keystore "$file" -alias "$alias" -keyalg RSA -keysize 4096 -validity 10000 \
   -storepass:env CCTV_KEY_PASS -keypass:env CCTV_KEY_PASS -dname "CN=CCTV"
 
-base64 <"$file" | gh secret set ANDROID_KEYSTORE_BASE64
-printf %s "$pass" | gh secret set ANDROID_KEYSTORE_PASSWORD
-printf %s "$alias" | gh secret set ANDROID_KEY_ALIAS
-printf %s "$pass" | gh secret set ANDROID_KEY_PASSWORD
-echo "Selesai. Berkas kunci: $file (simpan salinannya)."
+echo "Selesai. Berkas kunci: $file. Simpan salinan berkas dan sandinya di tempat lain."
