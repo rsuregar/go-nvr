@@ -171,7 +171,7 @@ File lokal itu sendiri adalah antreannya, jadi folder `pending_webhooks/` di v3.
 - Rekaman: garis waktu 24 jam di bawah video. Bagian berisi rekaman berwarna, bagian kosong polos, garis penanda menunjukkan posisi putar.
 - HP: daftar kamera dengan gambar, tab bawah Pantau / Rekaman / Akun.
 
-**Desain antarmuka (P):** pemilik ingin desain UI web, HP, dan TV dibuat sebagai canvas artifact Claude Design, menyusul. Halaman yang dibangun sebelum itu mengikuti sketsa di bab ini dan disesuaikan setelah desain disetujui.
+**Desain antarmuka (P):** UI dibuat sebagai canvas artifact Claude Design dengan gaya sendiri, bukan design system Al Akhyar. Layar pantau multikamera web, HP, dan TV [sudah disetujui](https://claude.ai/artifact/4mUbtKbpiBHhFoduHoV7PD) (2026-12-27): latar gelap `#0E1113`, sorot `#F2A93B`, huruf IBM Plex Sans. Halaman lain (Rekaman, Kelola, masuk) belum digambar; sementara mengikuti sketsa di bab ini dan gaya yang sama.
 
 ### 8.1 Web dashboard (`web-dashboard`)
 HTML, Tailwind, dan JS biasa. CSS dibangun lebih dulu, tanpa CDN **(U)**.
