@@ -77,6 +77,7 @@ func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 			uploaded++
 			delete(u.failedAt, it.meta.SegmentUID)
 		case errors.Is(err, os.ErrNotExist): // video sudah dihapus, tinggal catatannya
+			os.Remove(it.sessionPath())
 			os.Remove(it.json)
 		case perFile(err):
 			failed = append(failed, fmt.Errorf("%s: %w", it.meta.SegmentUID, err))
@@ -109,37 +110,86 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 		return fmt.Errorf("%w: %w", errFile, err)
 	}
 	defer file.Close()
-	reply, err := u.API.StartUpload(ctx, it.meta)
-	if err != nil {
+
+	path := it.sessionPath()
+	s, resume := readSession(path)
+	if resume {
+		offset, done, err := u.received(ctx, s.UploadURL, it.meta.Size)
+		if err == nil && !done {
+			err = u.send(ctx, s.UploadURL, file, offset, it.meta.Size)
+		}
+		switch {
+		case errors.Is(err, errSession):
+			os.Remove(path)
+			resume = false // minta sesi baru di putaran ini juga
+		case err != nil:
+			return err
+		}
+	}
+	if !resume {
+		reply, err := u.API.StartUpload(ctx, it.meta)
+		if err != nil {
+			return err
+		}
+		if reply.Status == "ready" {
+			return it.discard()
+		}
+		s = session{RecordingID: reply.RecordingID, UploadURL: reply.UploadURL}
+		if err := writeSession(path, s); err != nil {
+			return err
+		}
+		if err := u.send(ctx, s.UploadURL, file, 0, it.meta.Size); err != nil {
+			if errors.Is(err, errSession) {
+				os.Remove(path)
+				return fmt.Errorf("%w: %w", errFile, err)
+			}
+			return err
+		}
+	}
+	if err := u.API.Complete(ctx, s.RecordingID); err != nil {
+		if perFile(err) { // isi tidak cocok atau catatan sudah tidak ada: mulai dari awal
+			os.Remove(path)
+		}
 		return err
 	}
-	if reply.Status != "ready" {
-		info, err := file.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() != it.meta.Size {
-			return fmt.Errorf("%w: isi video di disk tidak lagi sesuai catatan", errFile)
-		}
-		if err := u.put(ctx, reply.UploadURL, file, it.meta.Size); err != nil {
-			return err
-		}
-		if err := u.API.Complete(ctx, reply.RecordingID); err != nil {
-			return err
-		}
-	}
-	// Video dulu, catatannya belakangan: bila mati di antaranya, sisa catatan dibersihkan putaran berikutnya.
+	return it.discard()
+}
+
+// discard menghapus salinan lokal. Video dulu, catatannya belakangan: bila mati di antaranya,
+// sisa catatan dibersihkan putaran berikutnya.
+func (it item) discard() error {
 	if err := os.Remove(it.mp4); err != nil {
 		return err
 	}
+	os.Remove(it.sessionPath())
 	return os.Remove(it.json)
 }
 
-func (u *Uploader) put(ctx context.Context, url string, file io.Reader, size int64) error {
+func (it item) sessionPath() string { return strings.TrimSuffix(it.json, ".json") + ".session" }
+
+// send mengirim isi file mulai dari offset.
+func (u *Uploader) send(ctx context.Context, url string, file *os.File, offset, size int64) error {
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return fmt.Errorf("%w: isi video di disk tidak lagi sesuai catatan", errFile)
+	}
+	if _, err := file.Seek(offset, io.SeekStart); err != nil {
+		return fmt.Errorf("%w: %w", errFile, err)
+	}
+	return u.put(ctx, url, file, offset, size)
+}
+
+func (u *Uploader) put(ctx context.Context, url string, file io.Reader, offset, size int64) error {
 	source := &watched{r: file}
 	req, err := http.NewRequestWithContext(ctx, "PUT", url, io.NopCloser(source))
 	if err != nil {
-		return fmt.Errorf("%w: alamat unggah tidak sah", errFile)
+		return errSession
 	}
-	req.ContentLength = size
+	req.ContentLength = size - offset
 	req.Header.Set("Content-Type", "video/mp4")
+	if offset > 0 {
+		req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", offset, size-1, size))
+	}
 	res, err := u.HTTP.Do(req)
 	if err != nil {
 		if source.broken.Load() {
@@ -150,14 +200,14 @@ func (u *Uploader) put(ctx context.Context, url string, file io.Reader, size int
 	}
 	defer res.Body.Close()
 	io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
-	switch res.StatusCode {
-	case http.StatusOK, http.StatusCreated, http.StatusConflict: // 409: sudah pernah sampai, biar complete yang memutuskan
+	switch code := res.StatusCode; {
+	case code == http.StatusOK || code == http.StatusCreated || code == http.StatusConflict: // 409: sudah pernah sampai
 		return nil
+	case code >= 400 && code < 500 && code != http.StatusTooManyRequests:
+		return errSession
+	default: // termasuk 308: baru sebagian, dilanjutkan putaran berikutnya
+		return fmt.Errorf("unggah dibalas %d", code)
 	}
-	if res.StatusCode >= 500 {
-		return fmt.Errorf("unggah ditolak: %d", res.StatusCode)
-	}
-	return fmt.Errorf("%w: unggah dibalas %d", errFile, res.StatusCode)
 }
 
 // watched mencatat bila kegagalan datang dari membaca disk, bukan dari jaringan.

@@ -32,6 +32,10 @@ type fake struct {
 	status   map[string]int // kunci "start:<uid1>", "put:<uid1>", "complete:<uid1>"
 	ready    map[string]bool
 	ids      []string
+	stopAt   map[string]int    // putus sekali setelah n byte, kunci uid1
+	partial  map[string]string // uid -> byte yang sudah diterima
+	expired  map[string]bool   // sesi tidak dikenal lagi
+	ranges   []string          // Content-Range tiap PUT berisi data
 }
 
 func (f *fake) fail(kind, uid string) (int, bool) {
@@ -47,16 +51,39 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(v)
 	}
 	switch {
+	case r.Method == "PUT" && strings.HasPrefix(r.Header.Get("Content-Range"), "bytes */"):
+		uid := strings.TrimPrefix(r.URL.Path, "/put/")
+		f.calls = append(f.calls, "query:"+uid[:1])
+		switch {
+		case f.expired[uid[:1]]:
+			delete(f.partial, uid)
+			delete(f.expired, uid[:1])
+			reply(404, nil)
+		case f.uploaded[uid] != "":
+			reply(200, map[string]string{})
+		default:
+			if n := len(f.partial[uid]); n > 0 {
+				w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", n-1))
+			}
+			w.WriteHeader(308)
+		}
 	case r.Method == "PUT":
 		uid := strings.TrimPrefix(r.URL.Path, "/put/")
 		body, _ := io.ReadAll(r.Body)
+		f.ranges = append(f.ranges, r.Header.Get("Content-Range"))
 		f.calls = append(f.calls, "put:"+uid[:1])
 		f.putAuth = append(f.putAuth, fmt.Sprintf("%q %d %d %s", r.Header.Get("Authorization"), r.ContentLength, len(body), r.Header.Get("Content-Type")))
 		if code, ok := f.fail("put", uid); ok {
 			reply(code, nil)
 			return
 		}
-		f.uploaded[uid] = string(body)
+		if n := f.stopAt[uid[:1]]; n > 0 {
+			delete(f.stopAt, uid[:1])
+			f.partial[uid] = string(body[:n])
+			reply(503, nil)
+			return
+		}
+		f.uploaded[uid] = f.partial[uid] + string(body)
 		reply(200, map[string]string{})
 	case r.Header.Get("Authorization") != "Bearer kunci":
 		reply(401, map[string]string{"error": "unauthenticated"})
@@ -97,7 +124,8 @@ type env struct {
 }
 
 func newEnv(t *testing.T) *env {
-	f := &fake{uploaded: map[string]string{}, status: map[string]int{}, ready: map[string]bool{}}
+	f := &fake{uploaded: map[string]string{}, status: map[string]int{}, ready: map[string]bool{},
+		stopAt: map[string]int{}, partial: map[string]string{}, expired: map[string]bool{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return &env{t: t, f: f, srv: srv, Uploader: &Uploader{API: server.New(srv.URL, "kunci"), HTTP: NewHTTPClient(), OutboxDir: t.TempDir()}}
@@ -235,7 +263,7 @@ func TestUnreadableMetaDoesNotBlock(t *testing.T) {
 
 func TestReadErrorIsPerFile(t *testing.T) {
 	e := newEnv(t)
-	err := e.put(context.Background(), e.srv.URL+"/put/a", iotest.ErrReader(errors.New("sektor rusak")), 10)
+	err := e.put(context.Background(), e.srv.URL+"/put/a", iotest.ErrReader(errors.New("sektor rusak")), 0, 10)
 	if !errors.Is(err, errFile) {
 		t.Fatalf("galat baca harus hanya mengenai satu file: %v", err)
 	}
@@ -258,6 +286,80 @@ func TestFailingItemGoesLast(t *testing.T) {
 	e.scan(1, true) // c tidak boleh tertahan oleh a
 	if !gone(c) || gone(a) {
 		t.Fatal("c tertahan oleh a")
+	}
+}
+
+func (e *env) session(mp4 string) bool {
+	_, err := os.Stat(strings.TrimSuffix(mp4, ".mp4") + ".session")
+	return err == nil
+}
+
+func TestResumeFromOffset(t *testing.T) {
+	e := newEnv(t)
+	mp4, meta := e.add("a", 0)
+	e.f.stopAt["a"] = 3
+	e.scan(0, true)
+	info, err := os.Stat(strings.TrimSuffix(mp4, ".mp4") + ".session")
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("sesi harus tersimpan 0600: %v", err)
+	}
+	e.Uploader = &Uploader{API: e.API, HTTP: e.HTTP, OutboxDir: e.OutboxDir} // agen dimulai ulang
+	e.scan(1, false)
+	want := []string{"start:a", "put:a", "query:a", "put:a", "complete:a"}
+	if !slices.Equal(e.f.calls, want) || !slices.Equal(e.f.ranges, []string{"", "bytes 3-6/7"}) {
+		t.Fatalf("%v %q", e.f.calls, e.f.ranges)
+	}
+	if e.f.uploaded[strings.Repeat("a", 32)] != "video a" || !gone(mp4, meta) || e.session(mp4) {
+		t.Fatal("isi salah atau sisa berkas")
+	}
+}
+
+func TestResumeExpiredSessionStartsOver(t *testing.T) {
+	e := newEnv(t)
+	mp4, _ := e.add("a", 0)
+	e.f.stopAt["a"] = 3
+	e.scan(0, true)
+	e.f.expired["a"] = true
+	e.scan(1, false)
+	want := []string{"start:a", "put:a", "query:a", "start:a", "put:a", "complete:a"}
+	if !slices.Equal(e.f.calls, want) || !gone(mp4) || e.session(mp4) {
+		t.Fatalf("%v", e.f.calls)
+	}
+}
+
+func TestResumeAlreadyComplete(t *testing.T) {
+	e := newEnv(t)
+	mp4, _ := e.add("a", 0)
+	e.f.status["complete:a"] = 500
+	e.scan(0, true)
+	delete(e.f.status, "complete:a")
+	e.scan(1, false)
+	want := []string{"start:a", "put:a", "complete:a", "query:a", "complete:a"}
+	if !slices.Equal(e.f.calls, want) || !gone(mp4) {
+		t.Fatalf("%v", e.f.calls)
+	}
+}
+
+func TestSessionKeptOnServerError(t *testing.T) {
+	e := newEnv(t)
+	mp4, _ := e.add("a", 0)
+	e.f.status["put:a"] = 503
+	e.scan(0, true)
+	delete(e.f.status, "put:a")
+	e.scan(1, false)
+	want := []string{"start:a", "put:a", "query:a", "put:a", "complete:a"}
+	if !slices.Equal(e.f.calls, want) || !gone(mp4) {
+		t.Fatalf("%v", e.f.calls)
+	}
+}
+
+func TestSessionDroppedOnMismatch(t *testing.T) {
+	e := newEnv(t)
+	mp4, _ := e.add("a", 0)
+	e.f.status["complete:a"] = 409
+	e.scan(0, true)
+	if e.session(mp4) || gone(mp4) {
+		t.Fatal("sesi harus dibuang, video tetap ada")
 	}
 }
 

@@ -25,6 +25,7 @@ type file struct {
 	id, name, parent string
 	folder, trashed  bool
 	data             []byte
+	size             int64 // dari X-Upload-Content-Length; 0 berarti tidak diberitahu
 }
 
 type Fake struct {
@@ -33,6 +34,7 @@ type Fake struct {
 	files         map[string]*file
 	uploads       map[string]*file
 	corrupt       bool
+	cut           int64
 	tokenOnUpload bool
 	fail          int
 }
@@ -87,6 +89,9 @@ func (f *Fake) Path(id string) string {
 	slices.Reverse(parts)
 	return strings.Join(parts, "/")
 }
+
+// CutNextUpload memutus koneksi setelah n byte unggahan berikutnya diterima.
+func (f *Fake) CutNextUpload(n int64) { f.set(func() { f.cut = n }) }
 
 // CorruptNextUpload membuat unggahan berikutnya tersimpan dengan isi berubah.
 func (f *Fake) CorruptNextUpload() { f.set(func() { f.corrupt = true }) }
@@ -183,33 +188,74 @@ func (f *Fake) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.nextID("s")
-	f.uploads[s] = &file{id: m.ID, name: m.Name, parent: m.Parents[0]}
+	size, _ := strconv.ParseInt(r.Header.Get("X-Upload-Content-Length"), 10, 64)
+	f.uploads[s] = &file{id: m.ID, name: m.Name, parent: m.Parents[0], size: size}
 	w.Header().Set("Location", "http://"+r.Host+"/session/"+s)
 }
 
+// put meniru sesi unggah lanjutan: bisa ditanya posisinya dan disambung dari byte terakhir.
 func (f *Fake) put(w http.ResponseWriter, r *http.Request) {
-	data, err := io.ReadAll(r.Body)
+	data, err := io.ReadAll(r.Body) // bila putus, byte yang sudah diterima tetap dipakai
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	u := f.uploads[strings.TrimPrefix(r.URL.Path, "/session/")]
+	contentRange := r.Header.Get("Content-Range")
 	switch {
-	case err != nil:
-		return
 	case f.tokenOnUpload && r.Header.Get("Authorization") == "":
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
 	case u == nil:
 		http.NotFound(w, r)
+		return
+	case strings.HasPrefix(contentRange, "bytes */"):
+		if f.files[u.id] != nil {
+			reply(w, map[string]any{"id": u.id})
+			return
+		}
+		incomplete(w, len(u.data))
+		return
 	case f.files[u.id] != nil:
 		http.Error(w, "exists", http.StatusConflict)
-	default:
-		if f.corrupt && len(data) > 0 {
-			data[0] ^= 0xff
-			f.corrupt = false
-		}
-		u.data = data
-		f.files[u.id] = u
-		reply(w, map[string]any{"id": u.id})
+		return
 	}
+	start := 0
+	if contentRange != "" {
+		fmt.Sscanf(contentRange, "bytes %d-", &start)
+	} else {
+		u.data = nil // tanpa Content-Range berarti mengulang dari awal
+	}
+	if start != len(u.data) {
+		http.Error(w, "offset salah", http.StatusBadRequest)
+		return
+	}
+	cut := f.cut > 0 && int64(len(data)) > f.cut
+	if cut {
+		data, f.cut = data[:f.cut], 0
+	}
+	u.data = append(u.data, data...)
+	if cut {
+		panic(http.ErrAbortHandler) // koneksi ditutup tanpa balasan
+	}
+	if err != nil {
+		return
+	}
+	if int64(len(u.data)) < u.size {
+		incomplete(w, len(u.data))
+		return
+	}
+	if f.corrupt && len(u.data) > 0 {
+		u.data[0] ^= 0xff
+		f.corrupt = false
+	}
+	f.files[u.id] = u
+	reply(w, map[string]any{"id": u.id})
+}
+
+func incomplete(w http.ResponseWriter, have int) {
+	if have > 0 {
+		w.Header().Set("Range", fmt.Sprintf("bytes=0-%d", have-1))
+	}
+	w.WriteHeader(http.StatusPermanentRedirect)
 }
 
 var query = regexp.MustCompile(`^name = '((?:[^'\\]|\\.)*)' and '([^']*)' in parents and mimeType = '[^']*' and trashed = false$`)
