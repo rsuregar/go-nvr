@@ -1,0 +1,143 @@
+// cctv-agent berjalan di STB: merekam kamera gedung, merapikan, lalu mengunggah.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/config"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/server"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/uploader"
+)
+
+const (
+	configEvery   = time.Minute
+	configRetry   = 5 * time.Second // sampai config pertama didapat
+	finalizeEvery = 5 * time.Second
+	uploadEvery   = 15 * time.Second
+	uploadMaxWait = 5 * time.Minute
+)
+
+func main() {
+	path := flag.String("config", "/etc/cctv-agent/config.json", "berkas pengaturan")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, *path); err != nil {
+		slog.Error("agen berhenti", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, configPath string) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	if err := recorder.CheckFFmpeg(ctx, cfg.FFmpeg); err != nil {
+		return err
+	}
+	unlock, err := lock(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	api := server.New(cfg.ServerURL, cfg.EdgeKey)
+	options := recorder.Options{FFmpeg: cfg.FFmpeg, RecDir: filepath.Join(cfg.DataDir, "rec"),
+		SegmentSeconds: cfg.SegmentSeconds, Log: slog.Default()}
+	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
+		recorder.Run(ctx, cam, options, onRun)
+	})
+	outbox := filepath.Join(cfg.DataDir, "outbox")
+	finalizer := &finalize.Finalizer{FFmpeg: cfg.FFmpeg, FFprobe: cfg.FFprobe, RecDir: options.RecDir,
+		OutboxDir: outbox, BadDir: filepath.Join(cfg.DataDir, "rusak"), IsActive: sup.isActive}
+	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		defer sup.stop()
+		loaded := false
+		every(ctx, func() time.Duration {
+			cams, err := api.Config(ctx)
+			if err != nil {
+				slog.Warn("config belum bisa diambil, perekam yang ada tetap jalan", "err", err)
+				if !loaded {
+					return configRetry
+				}
+				return configEvery
+			}
+			loaded = true
+			sup.apply(ctx, cams)
+			return configEvery
+		})
+	})
+	wg.Go(func() {
+		every(ctx, func() time.Duration {
+			if _, _, err := finalizer.ScanOnce(ctx); err != nil && ctx.Err() == nil {
+				slog.Error("merapikan gagal", "err", err)
+			}
+			return finalizeEvery
+		})
+	})
+	wg.Go(func() {
+		wait := uploadEvery
+		every(ctx, func() time.Duration {
+			n, err := up.ScanOnce(ctx)
+			if n > 0 {
+				slog.Info("terunggah", "segmen", n)
+			}
+			if err != nil && ctx.Err() == nil {
+				slog.Warn("unggah tertunda", "err", err)
+				wait = min(wait*2, uploadMaxWait)
+			} else {
+				wait = uploadEvery
+			}
+			return wait
+		})
+	})
+	slog.Info("agen jalan", "data", cfg.DataDir)
+	wg.Wait()
+	return nil
+}
+
+// every menjalankan fn sekarang, lalu lagi setelah jeda yang dikembalikannya.
+func every(ctx context.Context, fn func() time.Duration) {
+	for ctx.Err() == nil {
+		wait := fn()
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+}
+
+// lock mencegah dua agen memakai folder data yang sama.
+func lock(dataDir string) (func(), error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dataDir, "agent.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, fmt.Errorf("agen lain sudah memakai %s", dataDir)
+		}
+		return nil, err
+	}
+	return func() { f.Close() }, nil
+}

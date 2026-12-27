@@ -1,0 +1,6 @@
+{
+  "server_url": "https://cctv.domain-anda.com",
+  "edge_key": "KUNCI-STB-DARI-SERVER",
+  "data_dir": "/mnt/storage/cctv",
+  "segment_seconds": 300
+}
