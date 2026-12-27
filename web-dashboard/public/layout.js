@@ -51,3 +51,8 @@ export function byBuilding(cameras, building) {
   const list = cameras.filter((c) => c.workspace.id === building);
   return list.length ? list : cameras;
 }
+
+// Kotak video dipakai ulang selama isinya sama: judul, alamat siaran, dan tombol simpan gambar
+// ditentukan saat kotak dibuat. Status merekam berubah terus dan diperbarui tanpa membuat ulang.
+export const tileKey = (camera) =>
+  JSON.stringify([camera.name, camera.code, camera.can_download, camera.workspace.name, camera.workspace.slug, camera.workspace.timezone]);

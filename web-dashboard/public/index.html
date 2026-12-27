@@ -7,139 +7,194 @@
   <link rel="icon" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="bg-night font-sans text-zinc-100 text-sm min-h-screen">
+<body class="min-h-screen bg-night font-sans text-[13px] text-text">
 
-  <main id="login" class="min-h-screen grid place-items-center p-4" hidden>
-    <form id="login-form" class="w-full max-w-xs space-y-3 rounded-lg border border-zinc-800 bg-zinc-900 p-5">
-      <h1 class="text-lg font-semibold">Masuk CCTV</h1>
-      <label class="block">Email
-        <input name="email" type="email" autocomplete="username" required class="mt-1 w-full rounded border border-zinc-700 bg-night px-2 py-2">
-      </label>
-      <label class="block">Kata sandi
-        <input name="password" type="password" autocomplete="current-password" required class="mt-1 w-full rounded border border-zinc-700 bg-night px-2 py-2">
-      </label>
-      <p id="login-error" role="alert" class="text-red-400" hidden></p>
-      <button class="w-full rounded bg-accent py-2 font-medium text-night">Masuk</button>
-    </form>
+  <main id="login" class="flex min-h-screen flex-wrap" hidden>
+    <section class="hidden flex-[1_1_520px] flex-col justify-between gap-8 bg-panel p-10 md:flex">
+      <strong class="flex items-center gap-2.5 text-xl"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+      <div aria-hidden="true" class="grid max-w-[620px] grid-cols-[2fr_1fr] grid-rows-[150px_150px] gap-2.5">
+        <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="row-span-2 size-full rounded-2xl"><rect width="160" height="90" fill="#8FA3B5"></rect><path d="M0 46H160V90H0Z" fill="#6E6A63"></path><path d="M58 46h44l34 44H24Z" fill="#54565A"></path><path d="M0 24h34v34H0zM126 24h34v34h-34z" fill="#B9A58A"></path><path d="M34 30h92v4H34zM43 34h2v22h-2zM59 34h2v22h-2zM75 34h2v22h-2zM91 34h2v22h-2zM107 34h2v22h-2z" fill="#3E4248"></path></svg>
+        <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="size-full rounded-2xl"><rect width="160" height="90" fill="#C9C3B8"></rect><path d="M0 56H160V90H0Z" fill="#8B7F70"></path><path d="M8 10h52v40H8z" fill="#AFC3D1"></path><path d="M82 46h64v26H82z" fill="#6B5846"></path></svg>
+        <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="size-full rounded-2xl"><rect width="160" height="90" fill="#B8B2A6"></rect><path d="M0 0L62 28V58L0 90Z" fill="#9C9588"></path><path d="M160 0L98 28V58L160 90Z" fill="#A8A194"></path><path d="M62 28h36v30H62z" fill="#6E7C88"></path><path d="M0 90L62 58h36l62 32Z" fill="#7A6E62"></path></svg>
+      </div>
+      <span class="text-muted">Semua gedung sekolah dalam satu layar.</span>
+    </section>
+
+    <section class="flex flex-[1_1_400px] items-center justify-center p-6 sm:p-10">
+      <form id="login-form" class="flex w-full max-w-[360px] flex-col gap-4 text-sm">
+        <strong class="flex items-center gap-2.5 text-lg md:hidden"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+        <div>
+          <h1 class="text-[28px] font-bold">Masuk</h1>
+          <p class="text-muted">Pakai akun yang dibuatkan admin.</p>
+        </div>
+        <label class="flex flex-col gap-1.5 font-semibold">Email
+          <input name="email" type="email" autocomplete="username" required placeholder="nama@sekolah.sch.id" class="field h-[46px] bg-panel">
+        </label>
+        <label class="flex flex-col gap-1.5 font-semibold">Kata sandi
+          <span class="flex gap-2">
+            <input name="password" type="password" autocomplete="current-password" required class="field h-[46px] min-w-0 bg-panel">
+            <button id="peek" type="button" aria-pressed="false" class="btn h-[46px] rounded-[10px] font-normal text-soft">Lihat</button>
+          </span>
+        </label>
+        <p id="login-error" role="alert" class="text-bad" hidden></p>
+        <button class="btn-primary h-12 rounded-xl">Masuk</button>
+        <p class="text-[13px] text-muted">Lupa kata sandi? Minta admin membuatkan yang baru.</p>
+      </form>
+    </section>
   </main>
 
   <div id="app" hidden>
-    <header class="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-3 py-2">
-      <button id="menu" type="button" class="rounded border border-zinc-700 px-2 py-1 md:hidden" aria-controls="tree" aria-expanded="false">Kamera</button>
-      <strong>CCTV</strong>
-      <nav aria-label="Halaman" class="flex gap-1">
-        <a href="#pantau" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Pantau</a>
-        <a href="#rekaman" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Rekaman</a>
-        <a id="manage-link" href="#kelola" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night" hidden>Kelola</a>
-        <a href="#perangkat" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Perangkat</a>
+    <header class="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2 sm:px-5">
+      <strong class="flex items-center gap-2.5 text-lg"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+      <button id="menu" type="button" class="btn md:hidden" aria-controls="sidebar" aria-expanded="false">Kamera</button>
+      <nav aria-label="Halaman" class="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:border-l sm:border-line sm:pl-4">
+        <a href="#pantau" class="tab page-link">Pantau</a>
+        <a href="#multi" class="tab page-link">Multikamera</a>
+        <a href="#rekaman" class="tab page-link">Rekaman</a>
+        <a id="manage-link" href="#kelola" class="tab page-link" hidden>Kelola</a>
+        <a href="#perangkat" class="tab page-link">Perangkat</a>
       </nav>
-      <span id="user" class="ml-auto hidden truncate text-zinc-400 sm:inline"></span>
-      <button id="logout" type="button" class="ml-auto rounded border border-zinc-700 px-2 py-1 sm:ml-0">Keluar</button>
+      <span class="ml-auto hidden items-center gap-2.5 rounded-[10px] bg-[#181c22] px-3.5 py-2 text-soft lg:flex">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM3 10h18M8 3v4M16 3v4"></path></svg>
+        <span id="today"></span><span class="text-[#5c6773]">|</span><span id="now" class="font-mono text-text"></span>
+      </span>
+      <details id="account" class="relative ml-auto lg:ml-0">
+        <summary class="flex h-11 list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+          <span id="avatar" class="avatar"></span><span id="user" class="hidden max-w-40 truncate sm:inline"></span>
+        </summary>
+        <div class="panel absolute right-0 z-20 mt-1 flex w-56 flex-col gap-2 border border-edge p-3">
+          <p id="account-email" class="truncate text-muted"></p>
+          <button id="logout" type="button" class="btn">Keluar</button>
+        </div>
+      </details>
     </header>
 
-    <div id="watch" class="md:flex">
-      <nav id="tree" aria-label="Daftar kamera" class="hidden border-b border-zinc-800 p-2 md:block md:min-h-[calc(100vh-3rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0"></nav>
+    <div id="watch" class="flex flex-col gap-3 px-3 pb-3 md:h-[calc(100dvh-4rem)] md:min-h-[656px] md:flex-row">
+      <aside id="sidebar" aria-label="Daftar kamera" class="panel hidden max-h-[60dvh] shrink-0 flex-col overflow-auto p-3 max-md:data-open:flex md:flex md:max-h-none md:w-60">
+        <div class="mb-2 flex items-center justify-between gap-2">
+          <strong class="text-sm">Kamera</strong><span id="tree-count" class="text-muted"></span>
+        </div>
+        <input id="tree-search" type="search" aria-label="Cari kamera" placeholder="Cari kamera" class="field mb-2 h-9 shrink-0 rounded-lg">
+        <nav id="tree"></nav>
+      </aside>
 
-      <section id="page-pantau" aria-label="Pantau" class="min-w-0 flex-1 p-3" hidden>
-        <div class="mb-2 flex flex-wrap items-center gap-2">
-          <select id="live-building" aria-label="Gedung" class="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100" hidden></select>
-          <div id="live-sizes" role="group" aria-label="Jumlah kamera per halaman" class="flex flex-wrap gap-1"></div>
-          <button id="live-back" type="button" class="rounded border border-accent px-3 py-1" hidden>Kembali ke kisi</button>
-          <div class="ml-auto flex flex-wrap items-center gap-2">
-            <label class="flex items-center gap-1 text-zinc-400">Matikan setelah
-              <select id="live-idle-after" class="rounded border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100"></select>
-            </label>
-            <button id="live-prev" type="button" aria-label="Halaman sebelumnya" class="rounded border border-zinc-700 px-3 py-1 disabled:opacity-40">&#9664;</button>
-            <span id="live-page" role="status" class="tabular-nums text-zinc-300"></span>
-            <button id="live-next" type="button" aria-label="Halaman berikutnya" class="rounded border border-zinc-700 px-3 py-1 disabled:opacity-40">&#9654;</button>
-            <button id="live-full" type="button" class="rounded border border-zinc-700 px-3 py-1">Layar penuh</button>
-          </div>
+      <section id="page-pantau" aria-label="Siaran langsung" class="flex min-w-0 flex-1 flex-col gap-2.5" hidden>
+        <h1 id="live-title" class="sr-only">Pantau kamera</h1>
+        <div class="flex flex-wrap items-center gap-2">
+          <div id="live-buildings" role="group" aria-label="Gedung" class="flex flex-wrap gap-1.5"></div>
+          <button id="live-back" type="button" class="btn" hidden>Kembali ke kisi</button>
+          <span id="live-message" role="status" class="ml-auto text-muted"></span>
+          <label class="flex items-center gap-1.5 text-muted">Matikan setelah
+            <select id="live-idle-after" class="field h-[34px] w-auto rounded-[9px] px-2"></select>
+          </label>
+          <button id="live-full" type="button" class="btn">Layar penuh</button>
         </div>
-        <div id="live-stage" class="h-[calc(100dvh-10rem)] min-h-64 bg-night">
-          <div id="live-grid" class="grid h-full gap-1"></div>
-          <div id="live-idle" class="grid h-full place-content-center justify-items-center gap-3 rounded border border-zinc-800 p-4 text-center" hidden>
+        <div id="live-stage" class="flex h-[60dvh] min-h-[320px] flex-col bg-night md:h-auto md:flex-1">
+          <div id="live-grid" class="grid min-h-0 flex-1 touch-pan-y gap-2 select-none"></div>
+          <div id="live-idle" class="panel grid flex-1 place-content-center justify-items-center gap-3 p-4 text-center" hidden>
             <p id="live-idle-text"></p>
-            <button id="live-resume" type="button" class="rounded bg-accent px-4 py-2 font-medium text-night">Lanjut menonton</button>
+            <button id="live-resume" type="button" class="btn-primary">Lanjut menonton</button>
           </div>
-          <p id="live-empty" class="text-zinc-400" hidden>Belum ada kamera yang bisa Anda lihat.</p>
+          <p id="live-empty" class="text-muted" hidden>Belum ada kamera yang bisa Anda lihat.</p>
         </div>
+
+        <section aria-label="Garis waktu dan susunan" class="panel px-3.5 pt-2.5 pb-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="live-selected" class="rounded-lg bg-raised px-3 py-2 font-semibold"></span>
+            <div id="live-controls" class="flex flex-wrap items-center gap-1">
+              <button id="live-rewind" type="button" class="icon-btn size-9" aria-label="Mundur 10 menit" title="Mundur 10 menit"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 6v12l-8-6zM21 6v12l-8-6z"></path></svg></button>
+              <button id="live-hold" type="button" class="grid size-9 place-items-center rounded-lg bg-accent text-white" aria-label="Jeda" aria-pressed="false">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path id="live-hold-icon" d="M6 5h4v14H6zM14 5h4v14h-4z"></path></svg>
+              </button>
+              <button id="live-clip" type="button" class="btn h-9 rounded-lg">Unduh klip</button>
+            </div>
+            <div id="live-sizes" role="group" aria-label="Kamera per layar" class="ml-auto flex flex-wrap gap-0.5 rounded-[9px] bg-night p-[3px]"></div>
+            <div class="flex items-center gap-1">
+              <button id="live-prev" type="button" aria-label="Halaman sebelumnya" class="btn h-9 w-9 rounded-lg px-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+              <span id="live-page" role="status" class="min-w-[52px] text-center text-soft tabular-nums"></span>
+              <button id="live-next" type="button" aria-label="Halaman berikutnya" class="btn h-9 w-9 rounded-lg px-0"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+            </div>
+          </div>
+          <div id="live-timeline-box">
+            <div id="live-hours" aria-hidden="true" class="mt-2.5 flex justify-between font-mono text-[11px] text-muted"></div>
+            <div id="live-timeline" role="img" aria-label="Garis waktu rekaman, klik untuk memutar dari jam itu" class="relative mt-1 h-[34px] cursor-pointer overflow-hidden rounded-md bg-night">
+              <div id="live-segments" class="absolute inset-0"></div>
+              <div id="live-now" class="pointer-events-none absolute inset-y-0 w-0.5 bg-rec" hidden></div>
+            </div>
+          </div>
+        </section>
       </section>
 
-      <section id="page-rekaman" class="min-w-0 flex-1 p-3" hidden>
-        <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="title" class="font-semibold">Pilih kamera</h2>
-          <span id="clock" class="font-mono tabular-nums text-zinc-300"></span>
+      <section id="page-rekaman" aria-label="Rekaman" class="flex min-w-0 flex-1 flex-col gap-2.5 md:overflow-auto" hidden>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h1 id="title" class="rounded-lg bg-raised px-3 py-2 font-semibold">Pilih kamera</h1>
+          <span id="clock" class="font-mono text-soft tabular-nums"></span>
         </div>
-        <div class="aspect-video max-h-[65vh] w-full rounded bg-black">
-          <video id="video" class="h-full w-full" playsinline controls preload="metadata"></video>
+        <div class="panel aspect-video max-h-[60vh] w-full shrink-0 overflow-hidden bg-black">
+          <video id="video" class="size-full" playsinline controls preload="metadata"></video>
         </div>
-        <p id="video-error" role="alert" class="mt-2 text-red-400" hidden></p>
+        <p id="video-error" role="alert" class="text-bad" hidden></p>
 
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <button id="prev" type="button" aria-label="Potongan sebelumnya" class="rounded border border-zinc-700 px-3 py-1">&#9664;&#9664;</button>
-          <button id="play" type="button" class="w-16 rounded border border-zinc-700 px-3 py-1">Putar</button>
-          <button id="next" type="button" aria-label="Potongan berikutnya" class="rounded border border-zinc-700 px-3 py-1">&#9654;&#9654;</button>
-          <div id="speeds" role="group" aria-label="Kecepatan putar" class="flex gap-1"></div>
-          <a id="download" class="rounded border border-zinc-700 px-3 py-1" download hidden>Unduh potongan</a>
-          <button id="clip" type="button" class="rounded border border-zinc-700 px-3 py-1 hover:bg-zinc-800" hidden>Unduh klip</button>
-          <label class="ml-auto">Tanggal
-            <input id="date" type="date" class="rounded border border-zinc-700 bg-zinc-900 px-2 py-1">
-          </label>
+        <div class="panel px-3.5 pt-2.5 pb-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="prev" type="button" aria-label="Potongan sebelumnya" class="icon-btn size-9"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 6v12l-8-6zM21 6v12l-8-6z"></path></svg></button>
+            <button id="play" type="button" class="btn-primary h-9 w-20 rounded-lg">Putar</button>
+            <button id="next" type="button" aria-label="Potongan berikutnya" class="icon-btn size-9"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6l8 6-8 6zM13 6l8 6-8 6z"></path></svg></button>
+            <div id="speeds" role="group" aria-label="Kecepatan putar" class="flex gap-0.5 rounded-[9px] bg-night p-[3px]"></div>
+            <a id="download" class="btn h-9 rounded-lg" download hidden>Unduh potongan</a>
+            <button id="clip" type="button" class="btn h-9 rounded-lg" hidden>Unduh klip</button>
+            <label class="ml-auto flex items-center gap-2 text-muted">Tanggal
+              <input id="date" type="date" class="field h-9 w-auto rounded-lg">
+            </label>
+          </div>
+          <div aria-hidden="true" class="mt-2.5 flex justify-between font-mono text-[11px] text-muted">
+            <span>00.00</span><span>03.00</span><span>06.00</span><span>09.00</span><span>12.00</span><span>15.00</span><span>18.00</span><span>21.00</span><span>24.00</span>
+          </div>
+          <div id="timeline" tabindex="0" role="slider" aria-label="Garis waktu rekaman" aria-valuemin="0" aria-valuemax="86400" aria-valuenow="0"
+               class="relative mt-1 h-[34px] cursor-pointer overflow-hidden rounded-md bg-night">
+            <div id="segments" class="absolute inset-0"></div>
+            <div id="cursor" class="pointer-events-none absolute inset-y-0 w-0.5 bg-rec" hidden></div>
+          </div>
+          <p id="status" role="status" class="mt-2 text-muted"></p>
+          <button id="retry" type="button" class="btn mt-1" hidden>Coba lagi</button>
         </div>
-
-        <div id="timeline" tabindex="0" role="slider" aria-label="Garis waktu rekaman" aria-valuemin="0" aria-valuemax="86400" aria-valuenow="0"
-             class="relative mt-3 h-10 cursor-pointer overflow-hidden rounded border border-zinc-800 bg-zinc-900 focus-visible:outline-2 focus-visible:outline-accent">
-          <div id="segments" class="absolute inset-0"></div>
-          <div id="cursor" class="pointer-events-none absolute inset-y-0 w-0.5 bg-white" hidden></div>
-        </div>
-        <div class="mt-1 flex justify-between text-xs text-zinc-500" aria-hidden="true">
-          <span>00</span><span>06</span><span>12</span><span>18</span><span>24</span>
-        </div>
-        <p id="status" role="status" class="mt-2 text-zinc-400"></p>
-        <button id="retry" type="button" class="mt-1 rounded border border-zinc-700 px-3 py-1" hidden>Coba lagi</button>
       </section>
     </div>
 
-    <main id="page-kelola" class="mx-auto max-w-5xl space-y-6 p-3" hidden>
-      <p id="manage-error" role="alert" class="text-red-400 empty:hidden"></p>
-      <section aria-labelledby="buildings-title" class="space-y-3">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="buildings-title" class="text-base font-semibold">Gedung dan kamera</h2>
-          <button id="add-building" type="button" class="rounded bg-accent px-3 py-1.5 font-medium text-night" hidden>Tambah gedung</button>
+    <div id="manage" class="flex flex-col items-stretch gap-3 px-3 pb-6 text-sm md:flex-row md:items-start" hidden>
+      <nav id="manage-menu" aria-label="Bagian" class="panel flex shrink-0 gap-1 overflow-x-auto p-2.5 md:w-52 md:flex-col">
+        <a href="#kelola" class="row page-link">Gedung &amp; kamera</a>
+        <a href="#bagikan" class="row page-link">Bagikan akses</a>
+        <a id="users-link" href="#akun" class="row page-link" hidden>Akun user</a>
+        <a href="#perangkat" class="row page-link">Perangkat</a>
+      </nav>
+      <main class="flex min-w-0 flex-1 flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 id="manage-title" class="text-[22px] font-bold"></h1>
+          <span id="manage-message" role="status" class="text-good"></span>
+          <button id="manage-add" type="button" class="btn-primary ml-auto h-[42px]" hidden></button>
         </div>
-        <div id="buildings" class="space-y-3"></div>
-      </section>
-      <section aria-labelledby="permissions-title">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="permissions-title" class="text-base font-semibold">Izin</h2>
-          <button id="add-permission" type="button" class="rounded bg-accent px-3 py-1.5 font-medium text-night disabled:opacity-50">Beri izin</button>
-        </div>
-        <ul id="permissions" class="mt-2 divide-y divide-zinc-800"></ul>
-      </section>
-      <section id="users-section" aria-labelledby="users-title" hidden>
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="users-title" class="text-base font-semibold">User</h2>
-          <button id="add-user" type="button" class="rounded bg-accent px-3 py-1.5 font-medium text-night">Tambah user</button>
-        </div>
-        <ul id="users" class="mt-2 divide-y divide-zinc-800"></ul>
-      </section>
-    </main>
+        <p id="manage-error" role="alert" class="text-bad empty:hidden"></p>
+        <div id="manage-body" class="flex flex-col gap-3"></div>
 
-    <main id="page-perangkat" class="mx-auto max-w-2xl p-3" hidden>
-      <h2 class="text-base font-semibold">Perangkat yang sedang masuk</h2>
-      <p id="devices-error" role="alert" class="text-red-400 empty:hidden"></p>
-      <div id="devices-list" class="mt-2"></div>
-
-      <form id="pair-form" class="mt-6 space-y-2 rounded-lg border border-zinc-800 bg-zinc-900 p-4">
-        <h2 class="text-base font-semibold">Pasang TV</h2>
-        <label class="block">Kode di layar TV
-          <input name="code" required maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" class="mt-1 w-full rounded border border-zinc-700 bg-night px-2 py-2 font-mono text-lg uppercase">
-        </label>
-        <p class="text-xs text-zinc-500">TV yang disetujui hanya bisa menonton kamera yang boleh Anda lihat. Setujui hanya TV yang ada di depan Anda.</p>
-        <p id="pair-message" role="status" class="empty:hidden"></p>
-        <button class="rounded bg-accent px-3 py-1.5 font-medium text-night">Setujui TV</button>
-      </form>
-    </main>
+        <div id="page-perangkat" class="flex flex-wrap items-start gap-3" hidden>
+          <section class="panel min-w-0 flex-[3_1_420px] p-4">
+            <h2 class="mb-2 text-[17px] font-bold">Sedang masuk</h2>
+            <p id="devices-error" role="alert" class="text-bad empty:hidden"></p>
+            <div id="devices-list"></div>
+          </section>
+          <form id="pair-form" class="panel flex flex-[2_1_280px] flex-col gap-2.5 p-4">
+            <h2 class="text-[17px] font-bold">Pasang TV</h2>
+            <label class="flex flex-col gap-1.5 font-semibold">Kode di layar TV
+              <input name="code" required maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" class="field h-12 font-mono text-[22px] uppercase">
+            </label>
+            <p class="text-xs text-muted">TV yang disetujui hanya bisa menonton kamera yang boleh Anda lihat. Setujui hanya TV yang ada di depan Anda.</p>
+            <p id="pair-message" role="status" class="empty:hidden"></p>
+            <button class="btn-primary h-11">Setujui TV</button>
+          </form>
+        </div>
+      </main>
+    </div>
   </div>
 
   <script type="module" src="app.js"></script>

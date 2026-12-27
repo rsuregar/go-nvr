@@ -3,12 +3,47 @@
 @source "./public/*.js";
 /* public/vendor sengaja tidak dipindai. */
 
-/* Warna dan huruf rancangan yang sudah disetujui pemilik (PRD bab 8). */
+/* Warna dan huruf rancangan canvas yang disetujui pemilik. Font tidak diambil dari luar (CSP). */
 @theme {
-  --color-night: #0e1113;
-  --color-accent: #f2a93b;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-night: #0f1216;
+  --color-panel: #171b21;
+  --color-raised: #232932;
+  --color-line: #2a313a;
+  --color-edge: #343d48;
+  --color-text: #eef1f4;
+  --color-soft: #b5bec9;
+  --color-muted: #9aa5b1;
+  --color-accent: #2f6bef;
+  --color-link: #7faaff;
+  --color-good: #3bd49c;
+  --color-bad: #ff9a90;
+  --color-rec: #ff5c7a;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 :root { color-scheme: dark; }
 [hidden] { display: none !important; }
+
+@layer base {
+  button, select, summary { cursor: pointer; }
+  button:disabled { cursor: default; opacity: 0.35; }
+  :focus-visible { outline: 3px solid var(--color-link); outline-offset: 2px; }
+}
+
+@layer components {
+  .panel { @apply rounded-[14px] bg-panel; }
+  .btn { @apply inline-flex h-[34px] items-center justify-center gap-1.5 rounded-[9px] border border-edge px-3 text-text hover:bg-raised; }
+  .btn-danger { @apply text-bad; }
+  .btn-primary { @apply inline-flex h-10 items-center justify-center rounded-[10px] bg-accent px-4 font-bold text-white; }
+  .icon-btn { @apply grid size-8 shrink-0 place-items-center rounded-lg text-soft hover:bg-raised; }
+  .chip { @apply h-9 rounded-full border border-line bg-panel px-3.5 font-semibold text-soft aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-white; }
+  .field { @apply h-[42px] w-full rounded-[10px] border border-edge bg-night px-3 font-normal text-text; }
+  .tab { @apply flex h-9 shrink-0 items-center rounded-[9px] px-3.5 text-muted aria-[current=page]:bg-raised aria-[current=page]:font-bold aria-[current=page]:text-white; }
+  .row { @apply flex min-h-[42px] shrink-0 items-center rounded-[9px] px-3 text-left whitespace-nowrap text-soft aria-[current=page]:bg-raised aria-[current=page]:font-bold aria-[current=page]:text-white aria-pressed:bg-raised aria-pressed:font-bold aria-pressed:text-white; }
+  .dialog { @apply m-auto w-[min(460px,92vw)] rounded-[18px] border border-edge bg-panel p-[22px] text-text backdrop:bg-black/70; }
+  .avatar { @apply grid size-[34px] shrink-0 place-items-center rounded-full bg-raised font-bold text-text uppercase; }
+  .table { @apply w-full border-collapse text-left; }
+  .table th { @apply px-2 py-2 text-xs font-semibold text-muted first:pl-0 last:pr-0 last:text-right; }
+  .table td { @apply border-t border-line px-2 py-2 align-middle first:pl-0 last:pr-0 last:text-right; }
+}

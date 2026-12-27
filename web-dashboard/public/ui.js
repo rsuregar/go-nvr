@@ -9,6 +9,11 @@ let onUnauthorized = () => {};
 export function handleUnauthorized(fn) {
   onUnauthorized = fn;
 }
+// Dipakai pemanggil fetch sendiri saat server menjawab 401.
+export function sessionExpired() {
+  onUnauthorized();
+  return new Unauthorized();
+}
 
 const MESSAGES = {
   invalid_name: 'Nama wajib diisi dan tidak terlalu panjang.',
@@ -38,10 +43,7 @@ export async function api(path, { body, ...options } = {}) {
     options.headers = { 'Content-Type': 'application/json' };
   }
   const res = await fetch(path, { credentials: 'same-origin', ...options }).catch(() => null);
-  if (res?.status === 401) {
-    onUnauthorized();
-    throw new Unauthorized();
-  }
+  if (res?.status === 401) throw sessionExpired();
   const data = res && res.status !== 204 ? await res.json().catch(() => null) : null;
   if (!res?.ok) throw new Error(MESSAGES[data?.error] ?? 'Server tidak bisa dihubungi. Coba lagi.');
   return data;
@@ -55,56 +57,76 @@ export function element(tag, className, text) {
 }
 
 export function button(label, onClick, className = '') {
-  const b = element('button', `rounded border border-zinc-700 px-2 py-1 hover:bg-zinc-800 ${className}`, label);
+  const b = element('button', `btn ${className}`, label);
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
 }
 
-const TONES = { good: 'bg-green-500', bad: 'bg-red-500', off: 'bg-zinc-600' };
+const TONES = { good: 'bg-good', bad: 'bg-bad', off: 'bg-muted' };
+export const dot = (tone, className = '') => element('span', `size-[7px] shrink-0 rounded-full ${TONES[tone]} ${className}`);
 
 // Titik warna selalu ditemani teks, agar status terbaca tanpa membedakan warna.
 export function statusBadge(camera, node) {
   const { text, tone } = cameraStatus(camera, node);
-  const badge = element('span', 'inline-flex items-center gap-1.5 text-xs text-zinc-400');
-  badge.append(element('span', `size-2 rounded-full ${TONES[tone]}`), text);
+  const badge = element('span', 'inline-flex items-center gap-1.5 text-xs text-soft');
+  badge.append(dot(tone), text);
   return badge;
 }
 
-const inputClass = 'mt-1 w-full rounded border border-zinc-700 bg-night px-2 py-2';
+function openDialog(dialog) {
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+export function showDialog(title, ...content) {
+  const dialog = element('dialog', 'dialog');
+  const close = button('Tutup', () => dialog.close(), 'mt-4');
+  dialog.append(element('h2', 'mb-2 text-[19px] font-bold', title), ...content, close);
+  openDialog(dialog);
+  return dialog;
+}
 
 // formDialog menampilkan form; dialog baru tertutup bila submit berhasil.
-// fields: [{name, label, type, value, options, required, hint}]
-export function formDialog(title, fields, submit, { onInput, action = 'Simpan' } = {}) {
-  const dialog = element('dialog', 'm-auto w-[min(28rem,92vw)] rounded-lg border border-zinc-700 bg-zinc-900 p-4 text-zinc-100 backdrop:bg-black/70');
-  const form = element('form', 'space-y-3');
-  form.append(element('h2', 'text-base font-semibold', title));
+// fields: [{name, label, type, value, options, required, hint, step, advanced}]
+// advanced: disimpan di bagian "Pengaturan lanjutan" yang tertutup saat membuat baru.
+export function formDialog(title, fields, submit, { onInput, action = 'Simpan', note, openAdvanced = false } = {}) {
+  const dialog = element('dialog', 'dialog');
+  const form = element('form', 'flex flex-col gap-3 text-sm');
+  form.append(element('h2', 'text-[19px] font-bold', title));
+  const advanced = element('details', 'flex flex-col');
+  advanced.open = openAdvanced;
+  advanced.append(element('summary', 'py-1 text-muted', 'Pengaturan lanjutan'));
   for (const field of fields) {
-    const label = element('label', field.type === 'checkbox' ? 'flex items-center gap-2' : 'block');
+    const checkbox = field.type === 'checkbox';
+    const label = element('label', checkbox ? 'flex min-h-8 items-center gap-2.5' : 'mt-1 flex flex-col gap-1.5 font-semibold');
     let input;
     if (field.options) {
-      input = element('select', inputClass);
+      input = element('select', 'field');
       for (const [value, text] of field.options) input.append(new Option(text, value));
     } else {
-      input = element('input', field.type === 'checkbox' ? 'size-4' : inputClass);
+      input = element('input', checkbox ? 'size-[18px] accent-accent' : 'field');
       input.type = field.type ?? 'text';
     }
     input.name = field.name;
-    if (field.type === 'checkbox') input.checked = !!field.value;
+    if (checkbox) input.checked = !!field.value;
     else if (field.value !== undefined) input.value = field.value;
     input.required = !!field.required;
     if (field.step) input.step = field.step;
     input.autocomplete = field.type === 'password' ? 'new-password' : 'off';
-    if (field.type === 'checkbox') label.append(input, field.label);
+    if (checkbox) label.append(input, field.label);
     else label.append(field.label, input);
-    if (field.hint) label.append(element('span', 'mt-1 block text-xs text-zinc-500', field.hint));
-    form.append(label);
+    if (field.hint) label.append(element('span', 'text-xs font-normal text-muted', field.hint));
+    (field.advanced ? advanced : form).append(label);
   }
-  const error = element('p', 'text-red-400');
+  if (advanced.children.length > 1) form.append(advanced);
+  if (note) form.append(element('p', 'text-soft', note));
+  const error = element('p', 'text-bad empty:hidden');
   error.setAttribute('role', 'alert');
-  const save = element('button', 'rounded bg-accent px-3 py-1.5 font-medium text-night', action);
-  const row = element('div', 'flex justify-end gap-2');
-  row.append(button('Batal', () => dialog.close()), save);
+  const save = element('button', 'btn-primary h-[42px] px-5', action);
+  const row = element('div', 'mt-1 flex justify-end gap-2.5');
+  row.append(button('Batal', () => dialog.close(), 'h-[42px] rounded-[11px] px-4'), save);
   form.append(error, row);
   if (onInput) form.addEventListener('input', (e) => onInput(form, e.target.name));
   form.addEventListener('submit', async (e) => {
@@ -128,22 +150,18 @@ export function formDialog(title, fields, submit, { onInput, action = 'Simpan' }
     }
   });
   dialog.append(form);
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  openDialog(dialog);
 }
 
 // showSecret menampilkan sesuatu yang hanya bisa dilihat sekali.
 export function showSecret(title, value, hint) {
-  const dialog = element('dialog', 'm-auto w-[min(32rem,92vw)] rounded-lg border border-accent bg-zinc-900 p-4 text-zinc-100 backdrop:bg-black/70');
-  const input = element('input', `${inputClass} font-mono text-xs`);
+  const dialog = element('dialog', 'dialog border-accent');
+  const input = element('input', 'field my-3 h-auto py-3 font-mono text-xs');
   input.readOnly = true;
   input.value = value;
   input.setAttribute('aria-label', title);
   input.addEventListener('focus', () => input.select());
-  const close = button('Sudah saya salin', () => dialog.close(), 'mt-3');
-  dialog.append(element('h2', 'text-base font-semibold', title), element('p', 'mt-1 text-zinc-400', hint), input, close);
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
+  dialog.append(element('h2', 'text-[19px] font-bold', title), element('p', 'mt-1 text-soft', hint), input,
+    button('Sudah saya salin', () => dialog.close()));
+  openDialog(dialog);
 }
