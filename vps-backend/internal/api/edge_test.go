@@ -206,6 +206,25 @@ func TestFolderDeletedInDrive(t *testing.T) {
 	e.upload(e.segment("b", "dua"))
 }
 
+// Menghapus folder lewat tampilan Drive hanya memindahkannya ke sampah: ID-nya tetap ada.
+func TestFolderTrashedInDrive(t *testing.T) {
+	e := newEdgeEnv(t)
+	e.upload(e.segment("a", "satu"))
+	folder := ""
+	for _, name := range []string{"CCTV", "gedung-1", "gerbang", "2026-12-28"} {
+		id, err := e.srv.Drive.EnsureFolder(ctx, name, folder)
+		must(t, err)
+		folder = id
+	}
+	e.fake.Trash(folder)
+
+	s := e.segment("b", "dua")
+	r := e.start(s)
+	e.put(r.UploadURL, s.data)
+	e.want(e.complete(r.RecordingID, e.key), 409, `{"error":"mismatch"}`)
+	e.upload(s) // folder baru dibuat, tidak terus masuk ke sampah
+}
+
 func TestUploadRejects(t *testing.T) {
 	e := newEdgeEnv(t)
 	for name, change := range map[string]any{

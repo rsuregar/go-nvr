@@ -59,7 +59,7 @@ func (f *Fake) Files() []drive.FileInfo {
 	out := []drive.FileInfo{}
 	for _, v := range f.files {
 		if !v.folder {
-			out = append(out, v.info())
+			out = append(out, f.info(v))
 		}
 	}
 	return out
@@ -109,9 +109,19 @@ func (f *Fake) set(fn func()) {
 	fn()
 }
 
-func (v *file) info() drive.FileInfo {
+// inTrash meniru Drive: isi folder yang dibuang ikut berstatus trashed.
+func (f *Fake) inTrash(v *file) bool {
+	for ; v != nil; v = f.files[v.parent] {
+		if v.trashed {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *Fake) info(v *file) drive.FileInfo {
 	sum := md5.Sum(v.data)
-	return drive.FileInfo{ID: v.id, Size: int64(len(v.data)), MD5: hex.EncodeToString(sum[:]), Trashed: v.trashed}
+	return drive.FileInfo{ID: v.id, Size: int64(len(v.data)), MD5: hex.EncodeToString(sum[:]), Trashed: f.inTrash(v)}
 }
 
 func (f *Fake) nextID(prefix string) string {
@@ -215,7 +225,7 @@ func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	found := []map[string]string{}
 	for _, v := range f.files {
-		if v.folder && !v.trashed && v.name == name && v.parent == m[2] {
+		if v.folder && !f.inTrash(v) && v.name == name && v.parent == m[2] {
 			found = append(found, map[string]string{"id": v.id})
 		}
 	}
@@ -246,7 +256,7 @@ func (f *Fake) file(w http.ResponseWriter, r *http.Request, id string) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	info, data := v.info(), v.data
+	info, data := f.info(v), v.data
 	f.mu.Unlock()
 	if r.URL.Query().Get("alt") == "media" {
 		w.Header().Set("Content-Type", "video/mp4")

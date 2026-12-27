@@ -226,6 +226,9 @@ func (s *Server) checkUploaded(ctx context.Context, rec store.Recording) (upload
 	if !info.Trashed && info.Size == rec.FileSize && info.MD5 == rec.MD5 {
 		return uploadedOK, s.Store.MarkReady(ctx, rec.ID)
 	}
+	if info.Trashed { // folder tujuannya mungkin dibuang orang: jangan pakai lagi ID yang tersimpan
+		s.Drive.ForgetFolders()
+	}
 	if err := s.Drive.Delete(ctx, rec.GDriveFileID); err != nil {
 		return 0, driveError{err}
 	}
