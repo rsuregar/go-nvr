@@ -50,6 +50,10 @@ func TestWorkspaces(t *testing.T) {
 		{body("b", strings.Repeat("n", 151), ""), 400, "invalid_name"},
 		{body("b", "B", "Mars/Olympus"), 400, "invalid_timezone"},
 		{body("b", "B", "Local"), 400, "invalid_timezone"},
+		{body("b", "B", "Factory"), 400, "invalid_timezone"},
+		{body("b", "B", "posixrules"), 400, "invalid_timezone"},
+		{body("b", "B", "localtime"), 400, "invalid_timezone"},
+		{body("b", "B", "posix/Asia/Jakarta"), 400, "invalid_timezone"},
 		{body("gedung-a", "B", ""), 409, "slug_taken"},
 	} {
 		e.want(e.do("POST", "/api/workspaces", bad.body, admin), bad.code, fmt.Sprintf(`{"error":"%s"}`, bad.kind))
@@ -85,7 +89,9 @@ func TestWorkspaces(t *testing.T) {
 
 	cam := e.created(url+"/cameras", map[string]any{"code": "k1", "name": "K", "rtsp_url": "rtsp://10.0.0.2/x"}, admin)
 	e.want(e.do("DELETE", url, nil, admin), 409, `{"error":"has_cameras"}`)
-	node(false) // penolakan tidak menghapus apa pun
+	node(false)       // penolakan tidak menghapus apa pun
+	beat["queue"] = 0 // STB hidup lagi dan antreannya kosong: kamera tanpa rekaman boleh dihapus
+	e.want(e.do("POST", "/api/edge/heartbeat", beat, header("Authorization", "Bearer "+fresh.EdgeKey)), 200, "")
 	e.want(e.do("DELETE", fmt.Sprintf("/api/cameras/%d", cam.ID), nil, admin), 204, "")
 	e.want(e.do("DELETE", url, nil, admin), 204, "")
 	e.want(e.do("DELETE", url, nil, admin), 404, "")
@@ -164,6 +170,29 @@ func TestCameras(t *testing.T) {
 	del(w.a2, 204, "")
 	del(cam.ID, 204, "")
 	del(cam.ID, 404, "")
+}
+
+// STB yang mati atau masih mengantre bisa memegang rekaman yang belum dikenal server.
+func TestDeleteCameraKeepsFootageOnSTB(t *testing.T) {
+	w := newWorld(t)
+	for i, c := range []struct {
+		name  string
+		seen  time.Duration
+		queue int
+		code  int
+		body  string
+	}{
+		{"mati lama", 31 * 24 * time.Hour, 0, 200, `{"deactivated":true}`},
+		{"baru putus", 3 * time.Minute, 0, 200, `{"deactivated":true}`},
+		{"masih mengantre", 0, 3, 200, `{"deactivated":true}`},
+		{"hidup dan kosong", 0, 0, 204, ""},
+	} {
+		cam := w.created(fmt.Sprintf("/api/workspaces/%d/cameras", w.a),
+			map[string]any{"code": fmt.Sprintf("c%d", i), "name": c.name, "rtsp_url": "rtsp://10.0.0.2/a"}, w.as["adminA"])
+		must(t, w.srv.Store.SaveNode(ctx, w.a, w.now.Add(-c.seen), store.NodeData{Queue: c.queue}))
+		t.Log(c.name)
+		w.want(w.do("DELETE", fmt.Sprintf("/api/cameras/%d", cam.ID), nil, w.as["adminA"]), c.code, c.body)
+	}
 }
 
 func TestPermissions(t *testing.T) {

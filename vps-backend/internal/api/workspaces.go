@@ -23,10 +23,13 @@ var code = regexp.MustCompile(`^[a-z0-9-]{1,100}$`)
 
 func validName(s string) bool { return s != "" && utf8.RuneCountInString(s) <= maxName }
 
-// "Local" diterima Go tetapi artinya zona VPS, bukan zona gedung.
+// Hanya "UTC" atau "Benua/Kota": Go juga menerima nama seperti "Local" (zona VPS), "localtime",
+// atau "Factory", yang ditolak browser sehingga halaman Kelola tidak bisa digambar.
+var timezoneName = regexp.MustCompile(`^(UTC|(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Za-z0-9_+/-]+)$`)
+
 func validTimezone(s string) bool {
 	_, err := time.LoadLocation(s)
-	return err == nil && s != "" && s != "Local" && len(s) <= 64
+	return err == nil && timezoneName.MatchString(s) && len(s) <= 64
 }
 
 type nodeJSON struct {

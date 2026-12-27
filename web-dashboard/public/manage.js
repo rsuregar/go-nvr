@@ -119,7 +119,7 @@ function renderBuildings(workspaces, cameras) {
         act(camera.is_active ? 'Nonaktifkan' : 'Aktifkan', () => save(path, 'PATCH', { is_active: !camera.is_active })),
         act('Hapus', async () => {
           const result = await save(path, 'DELETE');
-          if (result?.deactivated) alert('Kamera masih punya rekaman, jadi hanya dinonaktifkan. Hapus lagi setelah masa simpan habis.');
+          if (result?.deactivated) alert('Kamera hanya dinonaktifkan: rekamannya mungkin masih ada di Drive, atau di STB yang mati atau masih mengantre. Coba hapus lagi nanti.');
         }, `Hapus kamera ${camera.name}?`),
       );
       list.append(item);

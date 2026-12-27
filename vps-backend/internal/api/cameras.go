@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -188,16 +189,31 @@ func (s *Server) updateCamera(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// stbEmpty hanya benar bila pasti STB tidak memegang rekaman yang belum terunggah: belum pernah
+// melapor, atau sedang hidup dengan antrean kosong. STB yang diam tetap merekam dari config tersimpan.
+func (s *Server) stbEmpty(ctx context.Context, workspaceID int64) (bool, error) {
+	n, err := s.Store.Node(ctx, workspaceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	return err == nil && s.Now().Sub(n.LastSeenAt) <= nodeOnline && n.Data.Queue == 0, err
+}
+
 // deleteCamera tidak pernah membuang rekaman: kamera yang masih punya rekaman, di Drive atau
-// mungkin di STB, hanya dinonaktifkan.
+// mungkin di STB, hanya dinonaktifkan. Unggahan dari kamera nonaktif tetap diterima.
 func (s *Server) deleteCamera(w http.ResponseWriter, r *http.Request) {
 	cam, ok := s.managedCamera(w, r)
 	if !ok {
 		return
 	}
+	empty, err := s.stbEmpty(r.Context(), cam.WorkspaceID)
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
 	keep := time.Duration(s.Cfg.RetentionDays) * 24 * time.Hour
-	err := store.ErrInUse
-	if cam.LastRecordingAt.IsZero() || s.Now().Sub(cam.LastRecordingAt) > keep {
+	err = store.ErrInUse
+	if empty && (cam.LastRecordingAt.IsZero() || s.Now().Sub(cam.LastRecordingAt) > keep) {
 		err = s.Store.DeleteCamera(r.Context(), cam.ID)
 	}
 	switch {
