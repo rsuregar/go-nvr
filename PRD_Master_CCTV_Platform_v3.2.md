@@ -5,6 +5,14 @@ Menggantikan v3.1. Alasan tiap perubahan ada di [hasil bedah v3.1](docs/superpow
 
 Tanda: **(P)** = diputuskan pemilik proyek. **(U)** = pilihan perancang, boleh dikoreksi. Tanpa tanda = bawaan PRD v3.1.
 
+## Keadaan terbaru (27 Des 2026, menggantikan angka yang berbeda di bawah)
+
+- Kamera: SMP-SMA 30-40, SD 20-30, SD-Yayasan 10, TK 20; total 80-100.
+- Drive: Google Workspace Edu, jatah bisa dinaikkan ke 10-15 TB. Batas unggah Google 750 GB per akun per hari.
+- Tiap kamera punya microSD; tiap STB akan diberi HDD eksternal.
+- Dengan 15 GB per kamera per hari, 80 kamera = 1,2 TB per hari: **melebihi batas unggah**. Pada sekitar 0,5 Mbps (H.265, definisi diturunkan) menjadi 430-540 GB per hari, dan 15 TB cukup 25-30 hari. Ukur bitrate kamera asli sebelum memutuskan.
+- Satu STB diperkirakan kuat sekitar 8 kamera (belum diukur). Gedung dengan banyak kamera sebaiknya memakai mini PC (Intel N100, RAM 8 GB). Tetap satu agen per gedung.
+
 ## 1. Tujuan
 
 Pantau dan rekam CCTV EZVIZ C6N di 4 gedung dengan 4 ISP berbeda, tanpa langganan cloud vendor. Rekaman disimpan di Google Drive 5 TB milik sendiri.
@@ -89,7 +97,7 @@ Pemilik menyerahkan pilihan ke perancang; dipilih A karena STB mudah diambil ora
 
 **E7. Disk hampir penuh.** Sisa di bawah 10%: hapus segmen tertua yang belum terunggah, catat jumlahnya, kirim di heartbeat. VPS mengirim alert.
 
-**E8. Live.** `-c:v copy -c:a libopus -b:a 32k` ke `rtsp://10.10.0.1:8554/{workspace}/{kamera}`. Menyala terus seperti v3.1 **(U)**: live langsung terbuka dan logikanya sederhana.
+**E8. Live.** `-c:v copy -c:a libopus -b:a 32k` ke `rtsp://10.10.0.1:8554/{workspace}/{kamera}`. **Hanya saat ditonton** (diubah 27 Des 2026 atas permintaan pemilik): STB menanyakan `GET /api/edge/live` tiap 2 detik dan menyiarkan kamera yang sedang ditonton saja. Aplikasi berhenti menonton sesudah waktu idle yang dipilih penonton (bawaan 5 menit; 10, 30, 60 menit, atau nyala terus). Akibatnya live butuh beberapa detik untuk muncul.
 
 **E9. Heartbeat** tiap 60 detik: IP lokal, IP WireGuard, sisa disk, jumlah antrean unggah, jumlah segmen terbuang, dan per kamera: sedang merekam atau tidak, codec main, codec sub, error terakhir. Kode RTSP tidak pernah masuk log.
 
