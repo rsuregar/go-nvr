@@ -142,7 +142,10 @@ echo "ok 2 - range 206, 100 byte"
 
 # 3. File utuh.
 get -f -o "$work/full.mp4" "$base/api/recordings/$id/stream" || fail "unduh"
-errors=$(ffmpeg -nostdin -v error -i "$work/full.mp4" -f null - 2>&1) && [ -z "$errors" ] || fail "file rusak: $errors"
+# Waktu gambar dipertahankan apa adanya: dibulatkan ke 1/fps, dua gambar RTSP yang berdempetan
+# menjadi kembar dan muxer null mengeluh walau filenya sehat.
+errors=$(ffmpeg -nostdin -v error -i "$work/full.mp4" -fps_mode passthrough -enc_time_base 1/90000 -f null - 2>&1) &&
+  [ -z "$errors" ] || fail "file rusak: $errors"
 echo "ok 3 - file utuh lolos ffmpeg"
 
 # 4. Server mati 15 detik: tidak ada yang hilang, tidak ada yang dobel.
