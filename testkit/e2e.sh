@@ -156,7 +156,19 @@ check --argjson b "$down_to" "$epoch"' sort_by(t) | map(select(t <= $b)) as $r
 unique_starts || fail "waktu mulai ganda"
 echo "ok 4 - rekaman selama server mati muncul tanpa jeda dan tanpa dobel"
 
-# 5. Agen dibunuh paksa bersama FFmpeg-nya, seperti listrik mati.
+# 5. Hanya agen yang dibunuh paksa: FFmpeg lama harus dimatikan saat agen mulai lagi.
+old=$(pgrep -P "$agent" ffmpeg || true)
+[ -n "$old" ] || fail "tidak ada FFmpeg untuk diuji"
+kill -9 "$agent"
+wait "$agent" 2>/dev/null || true
+agent=
+kill -0 $old 2>/dev/null || fail "FFmpeg ikut mati, tidak ada yang diuji"
+start_agent
+gone() { ! kill -0 $old 2>/dev/null; }
+until_ok 15 "FFmpeg lama masih hidup setelah agen mulai lagi" gone
+echo "ok 5 - agen mati sendiri: FFmpeg yatim dimatikan"
+
+# 6. Agen dibunuh paksa bersama FFmpeg-nya, seperti listrik mati.
 newest() { find "$work/data/rec" -name '*.mp4' | sed 's|.*/||' | sort | tail -1; }
 before=$(newest)
 rotated() { [ "$(newest)" != "$before" ]; }
@@ -187,9 +199,9 @@ if [ -z "$real" ]; then
       "$(sql cctv -e "select count(*) from recordings where status='ready'")" ]
   }
   until_ok 30 "jumlah file di Drive beda dengan baris ready" same_count
-  echo "ok 5 - agen mati paksa: sisa muncul sekali, rekam lanjut, file Drive = baris ready"
+  echo "ok 6 - agen mati paksa: sisa muncul sekali, rekam lanjut, file Drive = baris ready"
 else
-  echo "ok 5 - agen mati paksa: sisa muncul sekali, rekam lanjut (jumlah file Drive tidak dihitung)"
+  echo "ok 6 - agen mati paksa: sisa muncul sekali, rekam lanjut (jumlah file Drive tidak dihitung)"
 fi
 echo "E2E LULUS dalam $SECONDS detik"
 

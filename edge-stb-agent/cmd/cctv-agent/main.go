@@ -57,6 +57,11 @@ func run(ctx context.Context, configPath string) error {
 	api := server.New(cfg.ServerURL, cfg.EdgeKey)
 	options := recorder.Options{FFmpeg: cfg.FFmpeg, RecDir: filepath.Join(cfg.DataDir, "rec"),
 		SegmentSeconds: cfg.SegmentSeconds, Log: slog.Default()}
+	if n, err := recorder.KillOrphans(ctx, cfg.FFmpeg, options.RecDir); err != nil {
+		slog.Warn("FFmpeg sisa tidak bisa diperiksa", "err", err)
+	} else if n > 0 {
+		slog.Warn("FFmpeg sisa agen sebelumnya dimatikan", "jumlah", n)
+	}
 	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
 		recorder.Run(ctx, cam, options, onRun)
 	})
