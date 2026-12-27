@@ -138,17 +138,19 @@ Server tidak bisa melapor bila VPS-nya sendiri mati. Untuk itu daftarkan `https:
 
 ## 3b. VPS yang sudah memakai CloudPanel
 
-Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
+Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Tanpa `sudo`: program dan database-nya tinggal di `~/netra` milik akun situs dan dinyalakan `crontab`-nya. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
 
-1. Di CloudPanel: **Add Site → Create a Reverse Proxy**, domain `netra.alakhyar.sch.id`, Reverse Proxy Url `http://127.0.0.1:18080`, lalu pasang sertifikatnya.
-2. Di Mac: `deploy/kirim-cloudpanel.sh pengguna@server`.
-3. Di server: `sudo bash ~/netra-pasang/pasang.sh email@pemilik "Nama"`. Buka link yang dicetak untuk membuat kata sandi.
+1. Di CloudPanel: **Add Site → Create a Reverse Proxy**, domain `netra.alakhyar.sch.id`, Reverse Proxy Url `http://127.0.0.1:8888` (port lain boleh asal kosong), pasang sertifikatnya, dan beri kunci SSH untuk akun situs.
+2. Di Mac: `deploy/kirim-cloudpanel.sh netra 8888 email@pemilik` (`netra` = tujuan ssh akun situs).
+3. Sekitar semenit kemudian server menyala. Link "buat kata sandi" pemilik ada di `~/netra/link-sandi.txt` (berlaku 24 jam).
 
-Memperbarui: ulangi langkah 2 lalu `sudo bash ~/netra-pasang/pasang.sh`. Lupa kata sandi: `sudo netra invite --email email@pemilik`.
+Database-nya MySQL tersendiri (`~/netra/db`, sekitar 160 MB memori), tanpa sandi, hanya lewat soket yang cuma bisa dibuka akun itu. Ia **tidak ikut cadangan CloudPanel**: cadangannya sendiri dibuat tiap hari di `~/netra/cadangan` (tujuh terakhir). Salin sesekali ke luar server.
 
-Google Drive belum disambungkan (`DRIVE_OFF=1` di `/etc/netra/server.env`), jadi rekaman belum disimpan.
+Memperbarui: `deploy/kirim-cloudpanel.sh netra`. Lupa kata sandi atau link kedaluwarsa: hapus `link-sandi.txt`, lalu `pkill netra-server`; cron menyalakannya lagi dengan link baru. Bila tidak menyala, lihat `~/netra/server.log` dan `~/netra/db.log`.
 
-Di belakang Cloudflare, batas percobaan masuk per alamat dihitung per alamat Cloudflare. Supaya memakai alamat asli, tambahkan di Vhost situs itu (blok `server`): baris `set_real_ip_from` untuk tiap rentang di <https://www.cloudflare.com/ips/> dan `real_ip_header CF-Connecting-IP;`.
+Google Drive belum disambungkan (`DRIVE_OFF=1` di `server.env`), jadi rekaman belum disimpan.
+
+Di belakang Cloudflare, CloudPanel sudah meneruskan alamat asli pengunjung, jadi tidak perlu mengubah Vhost. Batas salah masuk: 5 kali per akun dari satu alamat, 20 kali per alamat, dan 50 kali per akun dari semua alamat, dalam 15 menit.
 
 ## 4. Gedung
 

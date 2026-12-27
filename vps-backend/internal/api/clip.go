@@ -141,6 +141,12 @@ func (s *Server) buildClip(ctx context.Context, dir string, list []store.Recordi
 		if err != nil {
 			return "", 0, err
 		}
+		// Berkas dari STB hanya boleh dibaca sebagai MP4: FFmpeg yang menebak jenis bisa mengikuti
+		// isi yang menunjuk ke tempat lain.
+		if !isMP4(filepath.Join(dir, name)) {
+			slog.Warn("file rekaman bukan MP4", "recording", rec.ID)
+			continue
+		}
 		if first == "" {
 			first = name
 		}
@@ -170,6 +176,18 @@ func (s *Server) buildClip(ctx context.Context, dir string, list []store.Recordi
 		return "", 0, fmt.Errorf("ffmpeg: %w: %s", err, msg)
 	}
 	return filepath.Join(dir, "out.mp4"), covered, nil
+}
+
+// isMP4 memeriksa kotak "ftyp" di awal berkas, seperti semua segmen buatan agen.
+func isMP4(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	var head [8]byte
+	_, err = io.ReadFull(file, head[:])
+	return err == nil && string(head[4:]) == "ftyp"
 }
 
 // fetch menyalin satu rekaman dari Drive ke path.

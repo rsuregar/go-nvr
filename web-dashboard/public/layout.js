@@ -43,7 +43,7 @@ export function failureText(camera, canShrink) {
   const text = camera.recording
     ? 'Kamera tidak bisa ditampilkan. Dicoba lagi otomatis.'
     : 'Kamera tidak merekam: periksa kamera atau STB gedung. Dicoba lagi otomatis.';
-  return canShrink ? `${text} Bila sering, pilih susunan yang lebih kecil.` : text;
+  return canShrink && camera.recording ? `${text} Bila sering, pilih susunan yang lebih kecil.` : text;
 }
 
 // 80-100 kamera terlalu banyak untuk satu daftar berhalaman (PRD 8.1: pilih gedung, pilih susunan).

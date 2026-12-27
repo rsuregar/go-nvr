@@ -14,6 +14,12 @@ func (s *Store) SetPasswordLink(ctx context.Context, userID int64, hash [32]byte
 	return err
 }
 
+// DeletePasswordLink menghanguskan link user yang belum dipakai, bila ada.
+func (s *Store) DeletePasswordLink(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM password_links WHERE user_id = ?`, userID)
+	return err
+}
+
 // Link hanya berlaku selama belum kedaluwarsa dan akunnya aktif.
 const validLink = `SELECT l.user_id FROM password_links l JOIN users u ON u.id = l.user_id
 	WHERE l.token_hash = ? AND l.expires_at > ? AND u.disabled_at IS NULL`

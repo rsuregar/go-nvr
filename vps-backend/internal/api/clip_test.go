@@ -228,3 +228,18 @@ func TestRemoveStaleClips(t *testing.T) {
 		t.Errorf("tersisa: %v", left)
 	}
 }
+
+// Berkas dari STB yang bukan MP4 tidak diserahkan ke FFmpeg untuk ditebak jenisnya.
+func TestClipIgnoresOtherFormats(t *testing.T) {
+	w := newWorld(t)
+	out := filepath.Join(t.TempDir(), "s.ts")
+	if msg, err := exec.Command("ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=10",
+		"-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-f", "mpegts", out).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, msg)
+	}
+	data, err := os.ReadFile(out)
+	must(t, err)
+	w.recordingAt("5", "2026-12-27T01:00:00Z", 2000, string(data))
+	w.want(w.do("GET", "/api/cameras/"+strconv.FormatInt(w.a1, 10)+"/clip?start=2026-12-27T01:00:00Z&duration=2", nil, w.as["super"]),
+		404, `{"error":"no_recording"}`)
+}

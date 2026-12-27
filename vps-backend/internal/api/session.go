@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -54,12 +55,13 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
-	ip := clientIP(r)
+	ip := limitKey(clientIP(r))
+	account := email + "|" + ip
 
 	// Satu per satu: percobaan paralel tidak bisa melewati batas dan bcrypt tidak menghabiskan CPU.
 	s.loginMu.Lock()
 	defer s.loginMu.Unlock()
-	if s.emailLimit.Blocked(email) || s.ipLimit.Blocked(ip) {
+	if s.accountLimit.Blocked(account) || s.emailLimit.Blocked(email) || s.ipLimit.Blocked(ip) {
 		fail(w, http.StatusTooManyRequests, "too_many_attempts")
 		return
 	}
@@ -71,6 +73,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !auth.CheckPassword(u.PasswordHash, in.Password) || u.ID == 0 {
+		s.accountLimit.Fail(account)
 		s.emailLimit.Fail(email)
 		s.ipLimit.Fail(ip)
 		fail(w, http.StatusUnauthorized, "invalid_login")
@@ -214,4 +217,15 @@ func clientIP(r *http.Request) string {
 		}
 	}
 	return host
+}
+
+// limitKey adalah "satu alamat" bagi pembatas percobaan. Satu pelanggan IPv6 memegang satu /64
+// penuh, jadi alamat di dalamnya dihitung sama.
+func limitKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Unmap().Is4() {
+		return ip
+	}
+	prefix, _ := addr.Prefix(64) // panjang 64 selalu sah untuk IPv6
+	return prefix.String()
 }

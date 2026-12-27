@@ -1,6 +1,6 @@
 // Halaman Kelola: gedung dan kamera, bagikan akses, akun user.
 import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unauthorized } from './ui.js';
-import { ezvizURLs, cameraStatus } from './status.js';
+import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
 import { shareTargets, shareRows, roleText } from './access.js';
 
@@ -121,8 +121,6 @@ function cell(className, ...content) {
 
 // ---- gedung dan kamera ----
 
-const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
-
 function buildingFields(workspace) {
   return [
     { name: 'name', label: 'Nama gedung', value: workspace?.name, required: true },
@@ -210,7 +208,7 @@ function drawBuildings() {
   add.addEventListener('click', () => cameraDialog(workspace));
   listHead.append(add);
   const rows = cameras[i].map((camera) => cameraRow(workspace, camera));
-  list.append(listHead, rows.length ? table(['Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
+  list.append(listHead, rows.length ? table(['Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'sm:min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
   return [picker, info, list];
 }
 
@@ -405,6 +403,6 @@ function drawUsers() {
     return row;
   });
   const panel = element('section', 'panel px-4 pt-1.5 pb-3.5');
-  panel.append(table(['Nama', 'Email', 'Peran', 'Keadaan', 'Atur'], rows, 'min-w-[760px]'));
+  panel.append(table(['Nama', 'Email', 'Peran', 'Keadaan', 'Atur'], rows, 'sm:min-w-[760px]'));
   return [panel];
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ezvizURLs, cameraStatus } from './public/status.js';
+import { ezvizURLs, cameraStatus, deviceName, gigabytes } from './public/status.js';
 
 test('ezvizURLs menyusun alamat main dan sub tanpa mengubah kode', () => {
   assert.deepEqual(ezvizURLs(' 192.168.1.20 ', 'AB@C/D'), {
@@ -20,4 +20,20 @@ test('cameraStatus: nonaktif, STB mati, merekam, tidak merekam', () => {
   assert.deepEqual(cameraStatus(camera, { online: false }), { text: 'STB mati', tone: 'bad' });
   assert.deepEqual(cameraStatus(camera, { online: true }), { text: 'Merekam', tone: 'good' });
   assert.deepEqual(cameraStatus({ is_active: true }, undefined), { text: 'Tidak merekam', tone: 'bad' });
+});
+
+test('nama perangkat: teks peramban diringkas, nama perangkat asli dibiarkan', () => {
+  const ua = (s) => `Mozilla/5.0 (${s}`;
+  assert.equal(deviceName(ua('Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36')), 'Chrome di Mac');
+  assert.equal(deviceName(ua('Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36')), 'Chrome di Android');
+  assert.equal(deviceName(ua('iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')), 'Safari di iPhone');
+  assert.equal(deviceName(ua('Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0')), 'Edge di Windows');
+  assert.equal(deviceName(ua('X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0')), 'Firefox di Linux');
+  assert.equal(deviceName('samsung SM-A546E'), 'samsung SM-A546E');
+  assert.equal(deviceName(''), 'tanpa nama');
+});
+
+test('ukuran disk ditulis dengan koma, seperti biasa di Indonesia', () => {
+  assert.equal(gigabytes(90_200_000_000), '90,2 GB');
+  assert.equal(gigabytes(494_400_000_000), '494,4 GB');
 });

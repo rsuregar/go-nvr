@@ -177,6 +177,8 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request, rec store.Recordin
 func WithWeb(api http.Handler, dir string) http.Handler {
 	files := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Sesudah sekali lewat HTTPS, peramban tidak mau lagi membuka alamat ini lewat http.
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
 		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
 			api.ServeHTTP(w, r)
 			return
@@ -190,6 +192,7 @@ func WithWeb(api http.Handler, dir string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cache-Control", "private, no-cache") // selalu ditanyakan ulang; "private" supaya Cloudflare tidak menimpanya
 		files.ServeHTTP(w, r)
 	})
 }

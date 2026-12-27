@@ -66,6 +66,8 @@ test('pilihan waktu idle: bawaan 5 menit, bisa nyala terus', () => {
 test('pesan gagal tidak menyalahkan browser; petunjuk mengikuti keadaan kamera', () => {
   assert.equal(failureText({ recording: true, sub_codec: 'hevc' }, false), 'Kamera tidak bisa ditampilkan. Dicoba lagi otomatis.');
   assert.equal(failureText({ sub_codec: 'h264' }, false), 'Kamera tidak merekam: periksa kamera atau STB gedung. Dicoba lagi otomatis.');
+  // Susunan yang lebih kecil tidak menolong kamera yang memang tidak merekam.
+  assert.doesNotMatch(failureText({ recording: false }, true), /susunan/);
   assert.match(failureText({ recording: true }, true), /susunan yang lebih kecil/);
 });
 
