@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayRange, layout, segmentAt, nextSegment } from './public/timeline.js';
+import { dayRange, layout, segmentAt, nextSegment, hourWindow } from './public/timeline.js';
 
 const seg = (iso, seconds) => ({ started_at: iso, duration_ms: seconds * 1000 });
 const at = (iso) => Date.parse(iso);
@@ -53,4 +53,12 @@ test('nextSegment', () => {
   assert.equal(nextSegment(list, at('2026-12-27T00:00:00Z')), 0);
   assert.equal(nextSegment(list, at('2026-12-27T01:30:00Z')), 1);
   assert.equal(nextSegment(list, at('2026-12-27T02:00:00Z')), null);
+});
+
+test('garis waktu Pantau: enam jam, berakhir di jam penuh berikutnya', () => {
+  const at = Date.parse('2026-12-27T04:14:22Z');
+  assert.deepEqual(hourWindow(at, 6), { from: Date.parse('2026-12-26T23:00:00Z'), to: Date.parse('2026-12-27T05:00:00Z') });
+  // Tepat di jam penuh: jam itu belum habis dipakai.
+  const sharp = Date.parse('2026-12-27T04:00:00Z');
+  assert.equal(hourWindow(sharp, 6).to, Date.parse('2026-12-27T05:00:00Z'));
 });
