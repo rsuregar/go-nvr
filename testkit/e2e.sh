@@ -100,8 +100,15 @@ start_server() {
   until_ok 10 "server tidak menyala" listening $web_port
 }
 start_server
-key=$("$work/cctv-server" seed --workspace gedung-1 --camera gerbang \
-  --rtsp "rtsp://127.0.0.1:$cam_port/ch1/main" 2>/dev/null)
+# Gedung dan kamera dibuat lewat API yang sama dengan halaman Kelola.
+get() { curl -sS --max-time 20 -b "$work/jar" "$@"; }
+post() { curl -sSf --max-time 10 -b "$work/jar" -H 'Content-Type: application/json' -d "$2" "$base$1"; }
+curl -sSf --max-time 10 -c "$work/jar" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$email\",\"password\":\"$password\"}" "$base/api/auth/login" >/dev/null || fail "login"
+created=$(post /api/workspaces '{"slug":"gedung-1","name":"Gedung 1"}') || fail "buat gedung"
+key=$(jq -r .edge_key <<<"$created")
+post "/api/workspaces/$(jq -r .id <<<"$created")/cameras" \
+  "{\"code\":\"gerbang\",\"name\":\"Gerbang\",\"rtsp_url\":\"rtsp://127.0.0.1:$cam_port/ch1/main\"}" >/dev/null || fail "buat kamera"
 
 "$root/testkit/fakecam.sh" $codec $audio $cam_port >"$work/cam.log" 2>&1 &
 cam=$!
@@ -115,10 +122,6 @@ start_agent() {
   agent=$!
 }
 start_agent
-
-get() { curl -sS --max-time 20 -b "$work/jar" "$@"; }
-curl -sSf --max-time 10 -c "$work/jar" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"$email\",\"password\":\"$password\"}" "$base/api/auth/login" >/dev/null || fail "login"
 
 from=$(jq -nr 'now-3600|todate') to=$(jq -nr 'now+7200|todate')
 recordings() { get "$base/api/cameras/1/recordings?from=$from&to=$to"; }

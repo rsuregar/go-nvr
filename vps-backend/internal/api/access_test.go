@@ -166,3 +166,69 @@ func TestCrossSiteRequestsRejected(t *testing.T) {
 	w.want(res, 403, "")
 	w.want(w.do("POST", "/api/auth/logout", nil, w.as["super"], header("Sec-Fetch-Site", "same-origin")), 204, "")
 }
+
+// TestEveryRouteGuarded adalah tabel PRD 6.2 untuk setiap rute. Permintaan yang diizinkan sengaja
+// dibuat tidak mengubah apa pun (isi tidak sah atau nomor yang tidak ada), jadi satu dunia cukup:
+// 400, 404, atau 409 di sini berarti penjaga izin sudah dilewati.
+func TestEveryRouteGuarded(t *testing.T) {
+	w := newWorld(t)
+	const day = "?from=2026-12-27T00:00:00Z&to=2026-12-28T00:00:00Z"
+	empty := map[string]any{}
+	noName := map[string]any{"name": ""}
+	id := func(format string, v int64) string { return fmt.Sprintf(format, v) }
+	type row struct {
+		path  string
+		body  any
+		codes [8]int // urut seperti roles
+	}
+	//                        anonim super adminA viewerA unduhA kameraA1 adminB tv
+	everyone := [8]int{401, 200, 200, 200, 200, 200, 200, 200}
+	rootOnly := func(code int) [8]int { return [8]int{401, code, 403, 403, 403, 403, 403, 403} }
+	table := map[string]row{
+		"GET /api/me":                          {"/api/me", nil, everyone},
+		"GET /api/me/devices":                  {"/api/me/devices", nil, everyone},
+		"DELETE /api/me/devices/{id}":          {"/api/me/devices/999999", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 403}},
+		"GET /api/users":                       {"/api/users", nil, rootOnly(200)},
+		"POST /api/users":                      {"/api/users", empty, rootOnly(400)},
+		"PATCH /api/users/{id}":                {"/api/users/999999", empty, rootOnly(404)},
+		"DELETE /api/users/{id}":               {"/api/users/999999", nil, rootOnly(404)},
+		"GET /api/users/{id}/devices":          {"/api/users/999999/devices", nil, rootOnly(404)},
+		"DELETE /api/users/{id}/devices/{sid}": {"/api/users/999999/devices/1", nil, rootOnly(404)},
+		"GET /api/workspaces":                  {"/api/workspaces", nil, everyone},
+		"POST /api/workspaces":                 {"/api/workspaces", empty, rootOnly(400)},
+		"PATCH /api/workspaces/{id}":           {id("/api/workspaces/%d", w.a), noName, rootOnly(400)},
+		"DELETE /api/workspaces/{id}":          {id("/api/workspaces/%d", w.a), nil, rootOnly(409)},
+		"POST /api/workspaces/{id}/edge-key":   {id("/api/workspaces/%d/edge-key", w.a), empty, rootOnly(200)},
+		"GET /api/workspaces/{id}/cameras":     {id("/api/workspaces/%d/cameras", w.a), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
+		"POST /api/workspaces/{id}/cameras":    {id("/api/workspaces/%d/cameras", w.a), empty, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
+		"PATCH /api/cameras/{id}":              {id("/api/cameras/%d", w.a1), noName, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
+		"DELETE /api/cameras/{id}":             {id("/api/cameras/%d", w.a1), nil, [8]int{401, 200, 200, 403, 403, 403, 404, 403}}, // punya rekaman: nonaktif saja
+		"GET /api/permissions":                 {"/api/permissions", nil, [8]int{401, 200, 200, 403, 403, 403, 200, 403}},
+		"PUT /api/permissions":                 {"/api/permissions", map[string]any{"email": "tidak-ada@contoh.id", "workspace_id": w.a, "role": "viewer"}, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},
+		"DELETE /api/permissions":              {id("/api/permissions?user_id=999999&workspace_id=%d", w.a), nil, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},
+		"GET /api/cameras/{id}/recordings":     {id("/api/cameras/%d/recordings", w.a1) + day, nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
+		"GET /api/recordings/{id}/stream":      {streamURL(w.rec), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
+		"GET /api/recordings/{id}/download":    {id("/api/recordings/%d/download", w.rec), nil, [8]int{401, 200, 200, 403, 200, 403, 404, 403}},
+	}
+	// Login dan logout terbuka; /api/edge memakai kunci STB, diuji terpisah.
+	open := map[string]bool{"POST /api/auth/login": true, "POST /api/auth/logout": true}
+	for _, r := range w.srv.routes() {
+		if open[r.pattern] || strings.Contains(r.pattern, " /api/edge/") {
+			continue
+		}
+		c, ok := table[r.pattern]
+		if !ok {
+			t.Errorf("rute %q belum punya baris izin", r.pattern)
+			continue
+		}
+		delete(table, r.pattern)
+		method, _, _ := strings.Cut(r.pattern, " ")
+		w.matrix(method, c.path, c.body, c.codes[:]...)
+	}
+	for pattern := range table {
+		t.Errorf("baris %q tidak punya rute", pattern)
+	}
+	// Kunci STB tidak membuka API user, dan sesi user tidak membuka API STB.
+	w.want(w.do("GET", "/api/workspaces", nil, w.key), 401, "")
+	w.want(w.do("GET", "/api/edge/config", nil, w.as["super"]), 401, "")
+}

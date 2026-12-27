@@ -29,43 +29,58 @@ type Server struct {
 	ipLimit    *auth.Limiter
 }
 
+type route struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// routes adalah seluruh endpoint beserta penjaganya. Setiap rute baru wajib punya
+// baris di tabel tes izin (TestEveryRouteGuarded).
+func (s *Server) routes() []route {
+	return []route{
+		{"POST /api/auth/login", s.login},
+		{"POST /api/auth/logout", s.logout},
+		{"GET /api/me", s.requireUser(s.me)},
+		{"GET /api/me/devices", s.requireUser(s.myDevices)},
+		{"DELETE /api/me/devices/{id}", s.requireUser(s.revokeMyDevice)},
+		{"GET /api/users", s.requireRoot(s.users)},
+		{"POST /api/users", s.requireRoot(s.createUser)},
+		{"PATCH /api/users/{id}", s.requireRoot(s.updateUser)},
+		{"DELETE /api/users/{id}", s.requireRoot(s.deleteUser)},
+		{"GET /api/users/{id}/devices", s.requireRoot(s.userDevices)},
+		{"DELETE /api/users/{id}/devices/{sid}", s.requireRoot(s.revokeUserDevice)},
+		{"GET /api/workspaces", s.requireUser(s.workspaces)},
+		{"POST /api/workspaces", s.requireRoot(s.createWorkspace)},
+		{"PATCH /api/workspaces/{id}", s.requireRoot(s.updateWorkspace)},
+		{"DELETE /api/workspaces/{id}", s.requireRoot(s.deleteWorkspace)},
+		{"POST /api/workspaces/{id}/edge-key", s.requireRoot(s.newEdgeKey)},
+		{"GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras)},
+		{"POST /api/workspaces/{id}/cameras", s.requireUser(s.createCamera)},
+		{"PATCH /api/cameras/{id}", s.requireUser(s.updateCamera)},
+		{"DELETE /api/cameras/{id}", s.requireUser(s.deleteCamera)},
+		{"GET /api/permissions", s.requireUser(s.permissions)},
+		{"PUT /api/permissions", s.requireUser(s.setPermission)},
+		{"DELETE /api/permissions", s.requireUser(s.deletePermission)},
+		{"GET /api/cameras/{id}/recordings", s.requireUser(s.recordings)},
+		{"GET /api/recordings/{id}/stream", s.requireUser(s.stream)},
+		{"GET /api/recordings/{id}/download", s.requireUser(s.download)},
+		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
+		{"POST /api/edge/uploads", s.requireEdge(s.edgeUpload)},
+		{"POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat)},
+		{"POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete)},
+	}
+}
+
 // Handler merangkai semua endpoint. Dipanggil sekali.
 func (s *Server) Handler() http.Handler {
 	s.emailLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
 	s.ipLimit = auth.NewLimiter(20, 15*time.Minute, s.Now)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/auth/login", s.login)
-	mux.HandleFunc("POST /api/auth/logout", s.logout)
-	mux.HandleFunc("GET /api/me", s.requireUser(s.me))
-	mux.HandleFunc("GET /api/me/devices", s.requireUser(s.myDevices))
-	mux.HandleFunc("DELETE /api/me/devices/{id}", s.requireUser(s.revokeMyDevice))
-	mux.HandleFunc("GET /api/users", s.requireRoot(s.users))
-	mux.HandleFunc("POST /api/users", s.requireRoot(s.createUser))
-	mux.HandleFunc("PATCH /api/users/{id}", s.requireRoot(s.updateUser))
-	mux.HandleFunc("DELETE /api/users/{id}", s.requireRoot(s.deleteUser))
-	mux.HandleFunc("GET /api/users/{id}/devices", s.requireRoot(s.userDevices))
-	mux.HandleFunc("DELETE /api/users/{id}/devices/{sid}", s.requireRoot(s.revokeUserDevice))
-	mux.HandleFunc("GET /api/workspaces", s.requireUser(s.workspaces))
-	mux.HandleFunc("POST /api/workspaces", s.requireRoot(s.createWorkspace))
-	mux.HandleFunc("PATCH /api/workspaces/{id}", s.requireRoot(s.updateWorkspace))
-	mux.HandleFunc("DELETE /api/workspaces/{id}", s.requireRoot(s.deleteWorkspace))
-	mux.HandleFunc("POST /api/workspaces/{id}/edge-key", s.requireRoot(s.newEdgeKey))
-	mux.HandleFunc("GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras))
-	mux.HandleFunc("POST /api/workspaces/{id}/cameras", s.requireUser(s.createCamera))
-	mux.HandleFunc("PATCH /api/cameras/{id}", s.requireUser(s.updateCamera))
-	mux.HandleFunc("DELETE /api/cameras/{id}", s.requireUser(s.deleteCamera))
-	mux.HandleFunc("GET /api/permissions", s.requireUser(s.permissions))
-	mux.HandleFunc("PUT /api/permissions", s.requireUser(s.setPermission))
-	mux.HandleFunc("DELETE /api/permissions", s.requireUser(s.deletePermission))
-	mux.HandleFunc("GET /api/cameras/{id}/recordings", s.requireUser(s.recordings))
-	mux.HandleFunc("GET /api/recordings/{id}/stream", s.requireUser(s.stream))
-	mux.HandleFunc("GET /api/recordings/{id}/download", s.requireUser(s.download))
+	for _, r := range s.routes() {
+		mux.HandleFunc(r.pattern, r.handler)
+	}
 
-	mux.HandleFunc("GET /api/edge/config", s.requireEdge(s.edgeConfig))
-	mux.HandleFunc("POST /api/edge/uploads", s.requireEdge(s.edgeUpload))
-	mux.HandleFunc("POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat))
-	mux.HandleFunc("POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete))
 	// Menolak permintaan pengubah dari situs lain. Klien tanpa peramban (STB, aplikasi) tidak terpengaruh.
 	csrf := http.NewCrossOriginProtection()
 	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
