@@ -16,8 +16,10 @@ import (
 )
 
 type Camera struct {
-	ID            int64
-	Code, RTSPURL string
+	ID         int64  `json:"id"`
+	Code       string `json:"code"`
+	RTSPURL    string `json:"rtsp_url"`
+	RTSPSubURL string `json:"rtsp_sub_url,omitempty"`
 }
 
 type Options struct {

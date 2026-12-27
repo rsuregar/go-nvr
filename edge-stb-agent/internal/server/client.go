@@ -42,20 +42,12 @@ type UploadReply struct {
 
 func (c *Client) Config(ctx context.Context) ([]recorder.Camera, error) {
 	var out struct {
-		Cameras []struct {
-			ID      int64  `json:"id"`
-			Code    string `json:"code"`
-			RTSPURL string `json:"rtsp_url"`
-		} `json:"cameras"`
+		Cameras []recorder.Camera `json:"cameras"`
 	}
 	if err := c.call(ctx, "GET", "/api/edge/config", nil, &out); err != nil {
 		return nil, err
 	}
-	cams := make([]recorder.Camera, len(out.Cameras))
-	for i, v := range out.Cameras {
-		cams[i] = recorder.Camera{ID: v.ID, Code: v.Code, RTSPURL: v.RTSPURL}
-	}
-	return cams, nil
+	return out.Cameras, nil
 }
 
 func (c *Client) StartUpload(ctx context.Context, m finalize.Meta) (out UploadReply, err error) {

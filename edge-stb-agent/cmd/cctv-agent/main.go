@@ -71,20 +71,25 @@ func run(ctx context.Context, configPath string) error {
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
 
 	var wg sync.WaitGroup
+	cache := filepath.Join(cfg.DataDir, "cameras.json")
 	wg.Go(func() {
 		defer sup.stop()
-		loaded := false
+		apply := func(cams []recorder.Camera) { sup.apply(ctx, cams) }
+		if cams, err := loadCameras(cache); err != nil {
+			slog.Warn("config tersimpan tidak terbaca", "err", err)
+		} else if len(cams) > 0 {
+			apply(cams) // rekam dulu, tanpa menunggu server
+		}
+		fetched := false
 		every(ctx, func() time.Duration {
-			cams, err := api.Config(ctx)
-			if err != nil {
+			if err := syncConfig(ctx, api.Config, cache, apply); err != nil {
 				slog.Warn("config belum bisa diambil, perekam yang ada tetap jalan", "err", err)
-				if !loaded {
+				if !fetched {
 					return configRetry
 				}
 				return configEvery
 			}
-			loaded = true
-			sup.apply(ctx, cams)
+			fetched = true
 			return configEvery
 		})
 	})
