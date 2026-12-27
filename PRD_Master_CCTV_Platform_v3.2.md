@@ -167,7 +167,7 @@ File lokal itu sendiri adalah antreannya, jadi folder `pending_webhooks/` di v3.
 **Tampilan mengikuti aplikasi CCTV pada umumnya (P)**, agar pemakai tidak perlu belajar lagi. Diterjemahkan menjadi **(U)**:
 - Tema gelap di ketiga aplikasi; video menjadi bagian terbesar layar.
 - Daftar gedung dan kamera berbentuk pohon di kiri, dengan titik hijau (hidup) atau merah (mati) **dan** teks statusnya.
-- Kotak kamera rapat, nama kamera dan jam di atas gambar, tombol susunan 1x1/2x2/3x3, klik ganda untuk layar penuh.
+- Kotak kamera rapat, nama kamera dan jam di atas gambar, tombol susunan 1, 2, 4, 6, 9, 12, dan 16 kamera, klik ganda untuk layar penuh.
 - Rekaman: garis waktu 24 jam di bawah video. Bagian berisi rekaman berwarna, bagian kosong polos, garis penanda menunjukkan posisi putar.
 - HP: daftar kamera dengan gambar, tab bawah Pantau / Rekaman / Akun.
 
@@ -180,13 +180,25 @@ HTML, Tailwind, dan JS biasa. CSS dibangun lebih dulu, tanpa CDN **(U)**.
 +----------------------------------------------------------+
 | CCTV   Pantau  Rekaman  Kelola            Perangkat  Akun |
 +------------+---------------------------------------------+
-| Gedung 1 o | [kamera] [kamera]     1x1  2x2  3x3         |
+| Gedung 1 o | [kamera] [kamera]     1 2 4 6 9 12 16     |
 | Gedung 2 o | [kamera] [kamera]                           |
-| Gedung 3 x |  mati 12 menit                              |
+| Gedung 3 x |  mati 12 menit          <  halaman 1/3  >  |
 +------------+---------------------------------------------+
 ```
 
-- **Pantau:** pilih gedung, susunan 1x1 sampai 3x3, klik untuk penuh dan bersuara. Kotak kecil tanpa suara.
+- **Pantau:** pilih gedung, pilih susunan, klik untuk penuh dan bersuara. Kotak kecil tanpa suara.
+
+**Susunan multikamera (P)**, berlaku di web, HP, dan TV:
+
+| Kamera per halaman | 1 | 2 | 4 | 6 | 9 | 12 | 16 |
+|---|---|---|---|---|---|---|---|
+| Layar mendatar (kolom x baris) | 1x1 | 2x1 | 2x2 | 3x2 | 3x3 | 4x3 | 4x4 |
+| Layar tegak (HP) | 1x1 | 1x2 | 2x2 | 2x3 | 3x3 | 3x4 | 4x4 |
+
+- Kamera lebih banyak dari susunan: dibagi per halaman, pindah dengan geser **(P)**, tombol panah, tombol keyboard, atau remote. Nomor halaman selalu terlihat.
+- Hanya kamera di halaman yang tampak yang diputar; halaman lain berhenti, agar upload gedung dan perangkat tidak terbebani **(U)**.
+- Ganti susunan: kamera pertama yang sedang tampak tetap tampak. Pilihan susunan diingat di perangkat **(U)**.
+- TV dan HP murah bisa tidak sanggup memutar 9 video atau lebih sekaligus. Kotak yang gagal menampilkan pesan dan saran memakai susunan lebih kecil **(U)**.
 - **Rekaman:** pilih kamera dan tanggal, garis waktu 24 jam yang menunjukkan bagian kosong, putar 1x/1,5x/2x/4x, potong klip.
 - **Kelola:** gedung, kunci STB (tampil sekali), kamera, user, izin, status STB, codec kamera.
 - H.265 yang tidak bisa diputar browser: tampil pesan yang menyarankan browser lain atau app HP, dan tombol unduh bila berhak. Rekaman tidak di-encode ulang di VPS karena 4 vCPU tidak cukup **(U)**. Bila codec C6N ternyata H.265, pilihan mengubah kamera ke H.264 dibahas ulang karena file menjadi lebih besar.
@@ -201,12 +213,12 @@ Compose for TV, Media3. Muncul di layar utama Google TV dan Android TV.
 ```text
 +----------------------+----------------------+
 | Gedung 1 - Gerbang   | Gedung 1 - Lobi      |
-+----------------------+----------------------+   kiri/kanan: ganti halaman
++----------------------+----------------------+   kiri/kanan di tepi: ganti halaman
 | Gedung 2 - Parkir    | Gedung 3 - Gudang    |   OK: layar penuh + suara
 +----------------------+----------------------+   Kembali: ke kotak
 ```
 
-- Pasang dengan kode, lalu langsung ke tampilan 2x2. Lebih dari 4 kamera dibagi per halaman, karena banyak TV hanya sanggup memutar beberapa video sekaligus.
+- Pasang dengan kode, lalu langsung ke tampilan 2x2. Susunan lain (1 sampai 16) dipilih dari menu; aturan halaman sama dengan web. Bawaannya 4, karena banyak TV hanya sanggup memutar beberapa video sekaligus.
 - Layar tidak mati selama memantau. Stream putus: sambung ulang sendiri dan tampilkan waktu putusnya.
 - Rekaman: pilih kamera dan tanggal, putar dan seek dengan remote.
 - Semua layar bisa dipakai hanya dengan tombol arah, OK, dan Kembali.
