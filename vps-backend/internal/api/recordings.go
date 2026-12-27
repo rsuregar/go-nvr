@@ -190,7 +190,7 @@ func WithWeb(api http.Handler, dir string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Cache-Control", "no-cache") // selalu ditanyakan ulang, supaya pembaruan langsung terpakai
+		h.Set("Cache-Control", "private, no-cache") // selalu ditanyakan ulang; "private" supaya Cloudflare tidak menimpanya
 		files.ServeHTTP(w, r)
 	})
 }
