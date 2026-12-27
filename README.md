@@ -1,0 +1,72 @@
+# CCTV multi-gedung
+
+Rekaman kamera di tiap gedung diunggah ke Google Drive dan diputar lewat web.
+Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (satu kamera, rekam, unggah, putar ulang di web).
+
+| Folder | Isi |
+|---|---|
+| `vps-backend/` | Server: API, database, penghubung ke Drive |
+| `edge-stb-agent/` | Agen di STB: rekam, rapikan, unggah |
+| `web-dashboard/` | Halaman web (`public/` yang disajikan) |
+| `database/` | Skema MariaDB |
+| `testkit/` | Database tes, kamera palsu, uji ujung ke ujung |
+
+## Menjalankan tes
+
+Perlu Go 1.26, FFmpeg 5+, MediaMTX, MariaDB, Node, `jq`, `curl`, `htpasswd`.
+
+```bash
+(cd vps-backend && ../testkit/testdb.sh go test ./...)
+(cd edge-stb-agent && go test ./...)
+(cd web-dashboard && node --test)
+testkit/e2e.sh              # kamera H.264 + AAC, sekitar 2 menit
+testkit/e2e.sh h265 g711    # kamera H.265 + G.711
+testkit/e2e.sh --keep       # biarkan menyala untuk dicoba di browser
+```
+
+## Menghubungkan Google Drive
+
+1. Di Google Cloud Console buat proyek, aktifkan **Google Drive API**.
+2. Layar persetujuan OAuth: status **In production** (status *Testing* membuat token mati setelah 7 hari).
+3. Scope: `https://www.googleapis.com/auth/drive.file` (server hanya bisa melihat file buatannya sendiri).
+4. Buat OAuth Client bertipe **Desktop app**, unduh sebagai `client_secret.json`.
+5. Di komputer yang punya browser:
+
+```bash
+cd vps-backend
+go run ./cmd/cctv-server drive-login
+go run ./cmd/cctv-server drive-check
+```
+
+`drive-login` menyimpan `token.json`. Salin ke VPS, izin `600`. Kedua file itu rahasia dan tidak pernah dikirim ke STB.
+
+Uji ujung ke ujung dengan Drive asli (hanya folder `CCTV-e2e-*` buatan tes yang dihapus):
+
+```bash
+DRIVE_CLIENT_FILE=$PWD/vps-backend/client_secret.json DRIVE_TOKEN_FILE=$PWD/vps-backend/token.json testkit/e2e.sh --real-drive --keep
+```
+
+## Server
+
+Muat `database/schema.sql` ke database kosong, lalu:
+
+```bash
+export DB_DSN='cctv:PASSWORD@tcp(127.0.0.1:3306)/cctv'
+go run ./cmd/cctv-server create-admin --name "Nama" --email anda@contoh.id
+go run ./cmd/cctv-server seed --workspace gedung-1 --camera gerbang --rtsp 'rtsp://admin:KODE@192.168.1.20:554/h264/ch1/main/av_stream'
+WEB_DIR=../web-dashboard/public go run ./cmd/cctv-server serve
+```
+
+`seed` mencetak kunci STB satu kali. Ia pengganti sementara halaman Kelola (Tahap 3).
+
+Pengaturan lain: `LISTEN_ADDR` (bawaan `127.0.0.1:8080`), `DRIVE_CLIENT_FILE`, `DRIVE_TOKEN_FILE`, `DRIVE_ROOT_NAME` (bawaan `CCTV`).
+`COOKIE_SECURE=false` hanya untuk mencoba tanpa HTTPS.
+
+## Agen di STB
+
+```bash
+cd edge-stb-agent
+make build-arm64   # hasil: bin/cctv-agent-arm64
+```
+
+Salin `config.example.json` ke `/etc/cctv-agent/config.json`, isi alamat server dan kunci STB, lalu `chmod 600`. STB perlu FFmpeg 5 atau lebih baru.
