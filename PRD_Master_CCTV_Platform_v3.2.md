@@ -33,7 +33,8 @@ Tiga aplikasi untuk pemakai **(P)**:
 
 ### Tidak dikerjakan
 - iOS, deteksi gerak/AI, suara dua arah, gerakkan kamera (PTZ), notifikasi push di HP.
-- Rilis ke Play Store **(U)**. APK bertanda tangan dipasang manual.
+- Rilis ke Play Store **(U)**. APK bertanda tangan dipasang manual. APK dibangun di Mac lalu diunggah ke GitHub Release **(P, 27 Des 2026)**; GitHub Actions hanya dijalankan manual supaya kuota tidak habis.
+- Aplikasi desktop Windows/macOS belum sekarang; lihat 8.4.
 
 ### Tidak boleh terjadi
 - Kamera bisa ditonton tanpa login.
@@ -233,6 +234,15 @@ Compose for TV, Media3. Muncul di layar utama Google TV dan Android TV.
 
 HP dan TV berbagi modul `android-app/core` (API, sesi, player). Android minimum 8.0 **(U)**.
 
+### 8.4 Aplikasi desktop Windows/macOS (nanti)
+
+Ditunda atas permintaan pemilik **(P, 27 Des 2026)**: dikerjakan sesudah web terpasang dan aplikasi HP serta TV beres.
+
+- Rencana: Tauri 2 (stabil terbaru saat dicatat 2.13.1; 3.0 masih alpha) sebagai bungkus tipis yang membuka web dashboard dari server, sehingga tidak ada tampilan kedua yang harus dirawat **(U)**.
+- Pemasang macOS dibangun di Mac. Pemasang Windows sebaiknya dibangun di mesin Windows atau runner Windows.
+- Tanpa sertifikat penandatanganan, Windows dan macOS menampilkan peringatan saat pertama dibuka.
+- Sementara itu web bisa dipasang sebagai aplikasi dari browser: Chrome atau Edge "Install page as app", Safari "Add to Dock".
+
 ## 9. Data (MariaDB)
 
 Semua waktu disimpan UTC. Ditampilkan memakai zona waktu gedung, bawaan `Asia/Jakarta` **(U)**.
@@ -295,6 +305,7 @@ Kode Go dibagi per tanggung jawab dalam paket kecil, bukan satu `main.go`.
 | 6. App HP | `core` dan `mobile` | Live, rekaman, klip jalan di emulator |
 | 7. App TV | `tv` dan kode pasang | Semua layar bisa dengan remote; akses dicabut, gambar berhenti |
 | 8. Pasang di gedung | Satu gedung dulu, lalu tiga lainnya | 4 gedung stabil 7 hari |
+| 9. Desktop (nanti) | Aplikasi Windows/macOS dengan Tauri | Masuk, pantau, dan rekaman jalan dari aplikasi terpasang |
 
 Tiap tahap menghasilkan sesuatu yang bisa dipakai dan punya rencana rinci sendiri.
 

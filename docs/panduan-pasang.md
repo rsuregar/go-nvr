@@ -221,7 +221,21 @@ Bangun di Mac (perlu Java 21 dan Android SDK), dari cabang itu:
 gradle -p android-app :mobile:assembleDebug :tv:assembleDebug
 ```
 
-APK-nya ada di `android-app/mobile/build/outputs/apk/debug/` dan `android-app/tv/build/outputs/apk/debug/`. Itu APK uji. Untuk APK bertanda tangan lewat GitHub Actions: perbaiki tagihan GitHub, jalankan sekali `deploy/buat-kunci-android.sh`, lalu dorong cabang itu.
+APK-nya ada di `android-app/mobile/build/outputs/apk/debug/` dan `android-app/tv/build/outputs/apk/debug/`. Itu APK uji.
+
+APK bertanda tangan juga dibuat di Mac, dari cabang itu. Sekali saja, buat kunci tanda tangan, lalu **cadangkan berkas dan sandinya**:
+
+```bash
+deploy/buat-kunci-android.sh
+```
+
+Tiap rilis (angka versi naik), APK dibangun lalu diunggah ke GitHub Release:
+
+```bash
+deploy/rilis-android.sh 1.0.0
+```
+
+GitHub Actions tidak jalan sendiri lagi (hemat kuota); bila perlu, jalankan manual dari tab **Actions**.
 
 Pasang APK `mobile` di HP dan APK `tv` di TV. Isi alamat server `https://cctv.sekolah.sch.id`.
 
