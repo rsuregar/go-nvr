@@ -150,7 +150,7 @@ function iconButton(paths, label, onClick, className = '') {
 
 function createTile(camera) {
   const label = `${camera.workspace.name} / ${camera.name}`;
-  const el = element('div', 'group panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl data-selected:ring-2 data-selected:ring-accent');
+  const el = element('div', 'group @container panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl data-selected:ring-2 data-selected:ring-accent');
   const head = element('div', 'flex h-[38px] min-w-0 shrink-0 items-center gap-1.5 pr-1 pl-2.5 in-data-compact:h-8');
   const status = dot('good');
   const title = element('span', 'min-w-0 flex-1 truncate font-semibold in-data-compact:text-[11px]');
@@ -161,32 +161,38 @@ function createTile(camera) {
   video.muted = true;
   video.playsInline = true;
   head.append(status, title);
-  if (camera.can_download) head.append(iconButton(ICONS.photo, `Ambil gambar ${label}`, () => snapshot(camera, video), 'in-data-compact:hidden'));
-  head.append(iconButton(ICONS.full, `Layar penuh ${label}`, () => toggleFocus(camera.id)));
+  if (camera.can_download) head.append(iconButton(ICONS.photo, `Ambil gambar ${label}`, () => snapshot(camera, video), 'in-data-compact:hidden @max-[10rem]:hidden'));
+  const full = iconButton(ICONS.full, `Layar penuh ${label}`, () => toggleFocus(camera.id), '@max-[10rem]:hidden');
+  head.append(full);
   const screen = element('div', 'relative min-h-0 flex-1 cursor-pointer overflow-hidden bg-[#0b0d10]');
   screen.tabIndex = 0;
   screen.setAttribute('role', 'button');
   screen.setAttribute('aria-label', `Pilih ${label}`);
-  const badge = element('span', 'absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px]');
+  const badge = element('span', 'absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px] @max-[10rem]:hidden');
   badge.append(element('span', 'size-[7px] rounded-full bg-[#ff4d4d]'), 'Live');
   badge.hidden = true;
-  const clock = element('span', 'absolute bottom-1.5 left-2 rounded bg-black/70 px-1.5 font-mono text-[11px] tabular-nums');
-  const message = element('p', 'pointer-events-none absolute inset-0 grid place-items-center p-3 text-center text-xs text-soft empty:hidden');
+  const clock = element('span', 'absolute bottom-1.5 left-2 rounded bg-black/70 px-1.5 font-mono text-[11px] tabular-nums @max-[10rem]:hidden');
+  const message = element('p', 'pointer-events-none absolute inset-0 grid place-items-center p-3 text-center text-xs text-soft empty:hidden @max-[10rem]:p-1');
   message.setAttribute('role', 'status');
   screen.append(video, badge, clock, message);
-  screen.addEventListener('click', () => select(camera.id));
-  screen.addEventListener('keydown', (e) => e.key === 'Enter' && select(camera.id));
+  // Kotak sempit tidak punya tombol layar penuh: ketukan kedua membukanya.
+  const open = () => (state.selected === camera.id && !full.offsetWidth ? toggleFocus(camera.id) : select(camera.id));
+  screen.addEventListener('click', open);
+  screen.addEventListener('keydown', (e) => e.key === 'Enter' && open());
   el.append(head, screen);
 
   const tile = { el, video, clock, status, zone: camera.workspace.timezone, key: tileKey(camera) };
+  // Di kotak sempit dipakai kalimat pendek supaya tidak bertumpuk.
+  const say = (text, short = text) => message.replaceChildren(...(text
+    ? [element('span', '@max-[10rem]:hidden', text), element('span', 'hidden @max-[10rem]:inline', short)] : []));
   tile.stop = playLive(video, sources(camera.workspace.slug, camera.code), (now) => {
     badge.hidden = now !== 'jalan';
-    if (now === 'jalan') message.textContent = '';
+    if (now === 'jalan') say('');
     else if (now === 'gagal') {
       const current = state.all.find((c) => c.id === camera.id) ?? camera;
-      message.textContent = failureText(current, state.focus === null && smaller(state.size) !== null);
+      say(failureText(current, state.focus === null && smaller(state.size) !== null), current.recording ? 'Tak tampil' : 'Tidak merekam');
       api('/api/me').catch(() => {}); // sesi yang sudah mati membawa ke halaman masuk
-    } else if (!message.textContent) message.textContent = 'Menyambung...';
+    } else if (!message.textContent) say('Menyambung...');
   });
   return tile;
 }

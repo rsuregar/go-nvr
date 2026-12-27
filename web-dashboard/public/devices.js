@@ -1,4 +1,5 @@
 import { $, api, element, button } from './ui.js';
+import { deviceName } from './status.js';
 
 const KINDS = { web: 'Web', mobile: 'HP', tv: 'TV' };
 const when = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
@@ -12,7 +13,7 @@ export async function deviceList(base, report) {
     const text = element('div', 'min-w-0 flex-1');
     text.append(
       element('p', 'font-bold', `${KINDS[device.kind] ?? device.kind}${device.current ? ' (perangkat ini)' : ''}`),
-      element('p', 'truncate text-xs text-muted', `${device.device_name || 'tanpa nama'} · terakhir ${when.format(new Date(device.last_used_at))}`),
+      element('p', 'truncate text-xs text-muted', `${deviceName(device.device_name)} · terakhir ${when.format(new Date(device.last_used_at))}`),
     );
     item.append(text);
     if (!device.current) {
