@@ -1,6 +1,9 @@
-// Halaman Pantau: kisi kamera live dengan susunan dan halaman (PRD 8.1).
-import { $, api, element } from './ui.js';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './layout.js';
+// Halaman Pantau dan Multikamera: kisi kamera live dan panel kamera terpilih.
+import { $, api, element, button, dot } from './ui.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, savedSize, tileKey, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './layout.js';
+import { layout, hourWindow } from './timeline.js';
+import { openClip, dateIn, saveFile } from './clipdialog.js';
+import { markSelected } from './sidebar.js';
 import { playLive } from './player.js';
 
 // Live berhenti bila ditinggal, supaya upload gedung tidak terpakai percuma. Diatur per perangkat:
@@ -9,31 +12,57 @@ let idleAfter = idleMinutes(localStorage.getItem('pantau.idle'));
 let touched = Date.now();
 let idle = false;
 
+const MODES = { pantau: { size: 6, title: 'Pantau kamera' }, multi: { size: 16, title: 'Multikamera' } };
+const HOURS = 6;
 const portrait = matchMedia('(orientation: portrait)');
 const tiles = new Map(); // id kamera -> kotak yang sedang diputar
-const saved = Number(localStorage.getItem('pantau.size'));
-const state = { all: [], cameras: [], building: Number(localStorage.getItem('pantau.building')) || 0, page: 0, size: SIZES.includes(saved) ? saved : 4, focus: null, shown: false };
+const state = {
+  all: [], cameras: [], building: Number(localStorage.getItem('pantau.building')) || 0,
+  mode: null, page: 0, size: MODES.pantau.size, focus: null, selected: null, held: null,
+};
+let openRecording = () => {};
+export const handleOpenRecording = (fn) => { openRecording = fn; };
+export const selectedCamera = () => state.all.find((c) => c.id === state.selected) ?? null;
 
 // setCameras menerima daftar terbaru; yang tidak lagi boleh dilihat langsung berhenti.
 export function setCameras(cameras) {
   state.all = cameras.filter((c) => c.is_active);
   const buildings = new Map(state.all.map((c) => [c.workspace.id, c.workspace.name]));
-  $('live-building').replaceChildren(new Option('Semua gedung', 0), ...[...buildings].map(([id, name]) => new Option(name, id)));
-  $('live-building').hidden = buildings.size < 2;
+  const choices = buildings.size < 2 ? [] : [[0, 'Semua'], ...buildings];
+  $('live-buildings').replaceChildren(...choices.map(([id, name]) => {
+    const chip = element('button', 'chip', name);
+    chip.type = 'button';
+    chip.dataset.building = id;
+    chip.addEventListener('click', () => {
+      localStorage.setItem('pantau.building', id);
+      state.page = 0;
+      say('');
+      choose(id);
+    });
+    return chip;
+  }));
   choose(buildings.has(state.building) ? state.building : 0);
 }
 
 function choose(building) {
   state.building = building;
   state.cameras = byBuilding(state.all, building);
-  $('live-building').value = building;
   if (!state.cameras.some((c) => c.id === state.focus)) state.focus = null;
   render();
 }
 
-export function showLive(shown) {
-  if (shown && !state.shown) resume();
-  state.shown = shown;
+// showLive(mode): 'pantau', 'multi', atau null bila halaman lain yang tampil.
+export function showLive(mode) {
+  if (mode && mode !== state.mode) {
+    state.size = savedSize(localStorage.getItem(`${mode}.size`), MODES[mode].size);
+    state.page = 0;
+    state.focus = null;
+    state.held = null;
+    $('live-title').textContent = MODES[mode].title;
+    say('');
+    resume();
+  }
+  state.mode = mode;
   render();
 }
 
@@ -42,33 +71,116 @@ function resume() {
   touched = Date.now();
 }
 
+let notice = '';
+function say(text) {
+  notice = text;
+  showMessage();
+}
+
+function showMessage() {
+  const building = state.cameras.length && state.cameras.every((c) => c.workspace.id === state.building)
+    ? state.cameras[0].workspace.name : 'Semua gedung';
+  $('live-message').textContent = notice || `${building} · ${state.cameras.length} kamera`;
+}
+
+// focusCamera menampilkan kamera itu di halamannya dan memilihnya.
 export function focusCamera(id) {
   if (!state.cameras.some((c) => c.id === id) && state.all.some((c) => c.id === id)) choose(0);
   const index = state.cameras.findIndex((c) => c.id === id);
   if (index < 0) return;
   state.page = pageOf(index, state.size);
-  state.focus = id;
+  if (state.focus !== null) state.focus = id;
+  state.selected = id;
+  state.held = null;
   render();
 }
 
+function select(id) {
+  if (state.selected === id) return;
+  state.selected = id;
+  state.held = null;
+  say('');
+  render();
+}
+
+function toggleFocus(id) {
+  state.focus = state.focus === id ? null : id;
+  state.selected = id;
+  state.held = null;
+  render();
+}
+
+function snapshot(camera, video) {
+  const label = `${camera.workspace.name} / ${camera.name}`;
+  if (!video.videoWidth) return say(`Gambar ${label} belum tersedia`);
+  const canvas = element('canvas', '');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: camera.workspace.timezone, dateStyle: 'short', timeStyle: 'medium' })
+    .format(Date.now()).replace(/[-:]/g, '').replace(' ', '-');
+  canvas.toBlob((blob) => {
+    if (!blob) return say(`Gambar ${label} gagal diambil`);
+    saveFile(blob, `${camera.workspace.slug}-${camera.code}-${stamp}.jpg`);
+    say(`Gambar ${label} disimpan`);
+  }, 'image/jpeg', 0.92);
+}
+
+const ICONS = {
+  photo: ['M4 8h3l2-3h6l2 3h3v11H4z', 'M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7'],
+  full: ['M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'],
+};
+
+function iconButton(paths, label, onClick, className = '') {
+  const b = element('button', `icon-btn ${className}`);
+  b.type = 'button';
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'aria-hidden': true })) svg.setAttribute(k, v);
+  for (const d of paths) {
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  b.append(svg);
+  b.addEventListener('click', onClick);
+  return b;
+}
+
 function createTile(camera) {
-  const el = element('div', 'relative min-h-0 min-w-0 cursor-pointer overflow-hidden rounded bg-black focus-visible:outline-2 focus-visible:outline-accent');
-  el.tabIndex = 0;
-  el.setAttribute('role', 'button');
-  el.setAttribute('aria-label', `${camera.workspace.name} - ${camera.name}`);
-  const video = element('video', 'h-full w-full object-contain');
+  const label = `${camera.workspace.name} / ${camera.name}`;
+  const el = element('div', 'group panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl data-selected:ring-2 data-selected:ring-accent');
+  const head = element('div', 'flex h-[38px] min-w-0 shrink-0 items-center gap-1.5 pr-1 pl-2.5 in-data-compact:h-8');
+  const status = dot('good');
+  const title = element('span', 'min-w-0 flex-1 truncate font-semibold in-data-compact:text-[11px]');
+  title.title = label;
+  // Di kotak sempit nama kameranya yang penting.
+  title.append(element('span', 'max-sm:hidden', `${camera.workspace.name} / `), camera.name);
+  const video = element('video', 'absolute inset-0 size-full object-contain');
   video.muted = true;
   video.playsInline = true;
-  const bar = element('div', 'pointer-events-none absolute inset-x-0 top-0 flex justify-between gap-2 bg-black/50 px-2 py-0.5 text-xs');
-  const clock = element('span', 'shrink-0 font-mono tabular-nums');
-  bar.append(element('span', 'truncate', `${camera.workspace.name} - ${camera.name}`), clock);
-  const message = element('p', 'pointer-events-none absolute inset-0 grid place-items-center p-3 text-center text-xs text-zinc-300');
+  head.append(status, title);
+  if (camera.can_download) head.append(iconButton(ICONS.photo, `Ambil gambar ${label}`, () => snapshot(camera, video), 'in-data-compact:hidden'));
+  head.append(iconButton(ICONS.full, `Layar penuh ${label}`, () => toggleFocus(camera.id)));
+  const screen = element('div', 'relative min-h-0 flex-1 cursor-pointer overflow-hidden bg-[#0b0d10]');
+  screen.tabIndex = 0;
+  screen.setAttribute('role', 'button');
+  screen.setAttribute('aria-label', `Pilih ${label}`);
+  const badge = element('span', 'absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px]');
+  badge.append(element('span', 'size-[7px] rounded-full bg-[#ff4d4d]'), 'Live');
+  badge.hidden = true;
+  const clock = element('span', 'absolute bottom-1.5 left-2 rounded bg-black/70 px-1.5 font-mono text-[11px] tabular-nums');
+  const message = element('p', 'pointer-events-none absolute inset-0 grid place-items-center p-3 text-center text-xs text-soft empty:hidden');
   message.setAttribute('role', 'status');
-  el.append(video, bar, message);
-  const tile = { el, video, clock, zone: camera.workspace.timezone };
-  el.addEventListener('click', () => focusCamera(camera.id));
-  el.addEventListener('keydown', (e) => e.key === 'Enter' && focusCamera(camera.id));
+  screen.append(video, badge, clock, message);
+  screen.addEventListener('click', () => select(camera.id));
+  screen.addEventListener('keydown', (e) => e.key === 'Enter' && select(camera.id));
+  el.append(head, screen);
+
+  const tile = { el, video, clock, status, zone: camera.workspace.timezone, key: tileKey(camera) };
   tile.stop = playLive(video, sources(camera.workspace.slug, camera.code), (now) => {
+    badge.hidden = now !== 'jalan';
     if (now === 'jalan') message.textContent = '';
     else if (now === 'gagal') {
       const current = state.all.find((c) => c.id === camera.id) ?? camera;
@@ -80,49 +192,137 @@ function createTile(camera) {
 }
 
 function visible() {
-  if (!state.shown || idle || document.hidden) return [];
+  if (!state.mode || idle || document.hidden) return [];
   if (state.focus !== null) return state.cameras.filter((c) => c.id === state.focus);
   return pageItems(state.cameras, state.page, state.size);
 }
 
 function render() {
   state.page = clampPage(state.page, state.cameras.length, state.size);
+  const onPage = pageItems(state.cameras, state.page, state.size);
+  if (state.mode && !onPage.some((c) => c.id === state.selected)) state.selected = onPage[0]?.id ?? null;
+
   const list = visible();
-  const wanted = new Set(list.map((c) => c.id));
+  const wanted = new Map(list.map((c) => [c.id, tileKey(c)]));
   // Hanya kamera yang tampak yang diputar (PRD 8.1).
   for (const [id, tile] of tiles) {
-    if (wanted.has(id)) continue;
+    if (wanted.get(id) === tile.key) continue;
     tile.stop();
     tile.el.remove();
     tiles.delete(id);
   }
   const box = $('live-grid');
+  const shape = state.focus !== null ? { cols: 1, rows: 1, big: false } : grid(state.size, portrait.matches);
+  box.style.gridTemplateColumns = `repeat(${shape.cols}, minmax(0, 1fr))`;
+  box.style.gridTemplateRows = `repeat(${shape.rows}, minmax(0, 1fr))`;
+  box.toggleAttribute('data-compact', state.focus === null && state.size > 6);
   list.forEach((camera, i) => {
     let tile = tiles.get(camera.id);
     if (!tile) tiles.set(camera.id, (tile = createTile(camera)));
     tile.video.muted = state.focus !== camera.id;
+    tile.status.classList.toggle('bg-good', !!camera.recording);
+    tile.status.classList.toggle('bg-bad', !camera.recording);
+    tile.el.toggleAttribute('data-selected', camera.id === state.selected);
+    tile.el.style.gridColumn = tile.el.style.gridRow = shape.big && i === 0 ? 'span 2' : 'auto';
     if (box.children[i] !== tile.el) box.insertBefore(tile.el, box.children[i] ?? null);
-    if (tile.video.paused) tile.video.play().catch(() => {});
+    if (state.held === camera.id) {
+      tile.video.dataset.held = '1';
+      tile.video.pause();
+    } else {
+      delete tile.video.dataset.held;
+      if (tile.video.paused) tile.video.play().catch(() => {});
+    }
   });
-  const { cols, rows } = state.focus !== null ? { cols: 1, rows: 1 } : grid(state.size, portrait.matches);
-  box.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-  box.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
   box.hidden = !state.cameras.length || idle;
   $('live-idle').hidden = !idle;
   $('live-idle-text').textContent = `Live dihentikan: ${idleAfter} menit tanpa aktivitas.`;
   $('live-empty').hidden = !!state.cameras.length;
 
   const pages = pageCount(state.cameras.length, state.size);
-  $('live-page').textContent = `Halaman ${state.page + 1} dari ${pages}`;
+  $('live-page').textContent = `${state.page + 1} / ${pages}`;
   $('live-prev').disabled = state.focus !== null || state.page === 0;
   $('live-next').disabled = state.focus !== null || state.page >= pages - 1;
   $('live-back').hidden = state.focus === null;
   for (const b of $('live-sizes').children) b.setAttribute('aria-pressed', String(Number(b.textContent) === state.size));
+  for (const chip of $('live-buildings').children) chip.setAttribute('aria-pressed', String(Number(chip.dataset.building) === state.building));
+  showMessage();
+  renderDock();
 }
+
+// ---- panel kamera terpilih ----
+
+let shown = null; // kamera dan jendela yang garis waktunya sedang tampil
+let request = 0;
+
+function renderDock() {
+  const camera = selectedCamera();
+  if (state.mode) markSelected(camera?.id ?? null);
+  $('live-selected').textContent = camera ? `${camera.workspace.name} / ${camera.name}` : 'Tidak ada kamera';
+  const pantau = state.mode === 'pantau' && !!camera;
+  $('live-controls').hidden = !pantau;
+  $('live-timeline-box').hidden = !pantau;
+  $('live-clip').hidden = !camera?.can_download;
+  const held = !!camera && state.held === camera.id;
+  $('live-hold').setAttribute('aria-pressed', String(held));
+  $('live-hold').setAttribute('aria-label', held ? 'Putar' : 'Jeda');
+  $('live-hold-icon').setAttribute('d', held ? 'M7 4l13 8-13 8z' : 'M6 5h4v14H6zM14 5h4v14h-4z');
+  if (pantau) loadTimeline(camera);
+  else shown = null;
+}
+
+async function loadTimeline(camera, force = false) {
+  const window = hourWindow(Date.now(), HOURS);
+  const key = `${camera.id}:${window.from}`;
+  $('live-now').hidden = false;
+  $('live-now').style.left = `${Math.min(99.7, ((Date.now() - window.from) / (window.to - window.from)) * 100)}%`;
+  if (key === shown?.key && !force) return;
+  const first = key !== shown?.key;
+  shown = { key, camera, ...window };
+  if (first) {
+    $('live-segments').replaceChildren();
+    const format = new Intl.DateTimeFormat('id-ID', { timeZone: camera.workspace.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    $('live-hours').replaceChildren(...Array.from({ length: HOURS + 1 }, (_, i) => element('span', '', format.format(window.from + i * 3_600_000))));
+  }
+  const current = ++request;
+  const query = new URLSearchParams({ from: new Date(window.from).toISOString(), to: new Date(window.to).toISOString() });
+  const segments = await api(`/api/cameras/${camera.id}/recordings?${query}`).catch(() => null);
+  if (current !== request || !segments) return;
+  $('live-segments').replaceChildren(...layout(segments, window.from, window.to).map(({ leftPct, widthPct, uncertain }) => {
+    const bar = element('div', `absolute inset-y-[5px] min-w-px ${uncertain ? 'bg-amber-500' : 'bg-accent'}`);
+    bar.style.left = `${leftPct}%`;
+    bar.style.width = `${widthPct}%`;
+    return bar;
+  }));
+}
+
+$('live-timeline').addEventListener('click', (e) => {
+  if (!shown) return;
+  const box = e.currentTarget.getBoundingClientRect();
+  const at = shown.from + ((e.clientX - box.left) / box.width) * (shown.to - shown.from);
+  openRecording(shown.camera, Math.min(at, Date.now()));
+});
+$('live-rewind').addEventListener('click', () => {
+  const camera = selectedCamera();
+  if (camera) openRecording(camera, Date.now() - 10 * 60_000);
+});
+$('live-hold').addEventListener('click', () => {
+  state.held = state.held === state.selected ? null : state.selected;
+  render();
+});
+$('live-clip').addEventListener('click', () => {
+  const camera = selectedCamera();
+  if (!camera) return;
+  const zone = camera.workspace.timezone;
+  // Dua menit ke belakang, tetapi tidak menyeberang ke kemarin.
+  let at = Date.now() - 2 * 60_000;
+  if (dateIn(zone, at) !== dateIn(zone, Date.now())) at = Date.now();
+  openClip(camera, at, say);
+});
 
 function turn(step) {
   if (state.focus !== null) return;
   state.page = clampPage(state.page + step, state.cameras.length, state.size);
+  say('');
   render();
 }
 
@@ -135,19 +335,13 @@ function setSize(size) {
   state.page = pageAfterResize(state.page, state.size, size);
   state.size = size;
   state.focus = null;
-  localStorage.setItem('pantau.size', size);
+  localStorage.setItem(`${state.mode}.size`, size);
   render();
 }
 
-$('live-building').addEventListener('change', (e) => {
-  localStorage.setItem('pantau.building', e.target.value);
-  state.page = 0;
-  choose(Number(e.target.value));
-});
 for (const size of SIZES) {
-  const b = element('button', 'min-w-8 rounded border border-zinc-700 px-2 py-1 aria-pressed:bg-accent aria-pressed:text-night', String(size));
-  b.type = 'button';
-  b.addEventListener('click', () => setSize(size));
+  const b = button(String(size), () => setSize(size), 'h-[30px] min-w-[34px] rounded-[7px] border-0 px-1 font-bold aria-pressed:bg-accent aria-pressed:text-white');
+  b.setAttribute('aria-label', size === 6 ? '6 kamera, satu besar' : `${size} kamera`);
   $('live-sizes').append(b);
 }
 $('live-prev').addEventListener('click', () => turn(-1));
@@ -158,7 +352,7 @@ $('live-grid').addEventListener('dblclick', () => (document.fullscreenElement ? 
 portrait.addEventListener('change', render);
 
 document.addEventListener('keydown', (e) => {
-  if (!state.shown || e.target.closest('input, select, dialog')) return;
+  if (!state.mode || e.target.closest('input, select, dialog')) return;
   if (e.key === 'ArrowLeft') turn(-1);
   else if (e.key === 'ArrowRight') turn(1);
   else if (e.key === 'Escape') back();
@@ -199,7 +393,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 setInterval(() => {
-  if (state.shown && !idle && isIdle(touched, Date.now(), idleAfter)) {
+  if (state.mode && !idle && isIdle(touched, Date.now(), idleAfter)) {
     idle = true;
     render();
   }
@@ -207,3 +401,8 @@ setInterval(() => {
     tile.clock.textContent = new Intl.DateTimeFormat('id-ID', { timeZone: tile.zone, timeStyle: 'medium' }).format(Date.now());
   }
 }, 1000);
+
+// Potongan baru terus terunggah selagi halaman dibiarkan terbuka.
+setInterval(() => {
+  if (state.mode === 'pantau' && shown && !document.hidden) loadTimeline(shown.camera, true);
+}, 30_000);

@@ -57,7 +57,8 @@ async function attempt(video, source, signal, onPlaying) {
   let at = -1;
   video.addEventListener('playing', () => { played = true; moved = Date.now(); onPlaying(); }, { signal: controller.signal });
   const watch = setInterval(() => {
-    if (video.currentTime !== at) { at = video.currentTime; moved = Date.now(); }
+    // Dijeda dari tombol: gambar diam itu disengaja, jangan dianggap macet.
+    if (video.dataset.held || video.currentTime !== at) { at = video.currentTime; moved = Date.now(); }
     else if (Date.now() - moved > (played ? FROZEN_AFTER : START_TIMEOUT)) stop();
   }, 1000);
   try {

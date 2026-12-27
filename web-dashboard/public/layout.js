@@ -3,14 +3,17 @@ export const SIZES = [1, 2, 4, 6, 9, 12, 16];
 
 // [kolom, baris] untuk layar mendatar dan tegak.
 const SHAPES = {
-  1: [[1, 1], [1, 1]], 2: [[2, 1], [1, 2]], 4: [[2, 2], [2, 2]], 6: [[3, 2], [2, 3]],
+  1: [[1, 1], [1, 1]], 2: [[2, 1], [1, 2]], 4: [[2, 2], [2, 2]], 6: [[3, 3], [2, 3]],
   9: [[3, 3], [3, 3]], 12: [[4, 3], [3, 4]], 16: [[4, 4], [4, 4]],
 };
 
 export function grid(size, portrait) {
   const [cols, rows] = SHAPES[size][portrait ? 1 : 0];
-  return { cols, rows };
+  // 6 mendatar: kotak pertama 2x2, lima lainnya mengisi sisa kisi 3x3.
+  return { cols, rows, big: size === 6 && !portrait };
 }
+
+export const savedSize = (text, fallback) => (SIZES.includes(Number(text)) ? Number(text) : fallback);
 
 export const pageCount = (total, size) => Math.max(1, Math.ceil(total / size));
 export const clampPage = (page, total, size) => Math.min(Math.max(page, 0), pageCount(total, size) - 1);
@@ -48,3 +51,8 @@ export function byBuilding(cameras, building) {
   const list = cameras.filter((c) => c.workspace.id === building);
   return list.length ? list : cameras;
 }
+
+// Kotak video dipakai ulang selama isinya sama: judul, alamat siaran, dan tombol simpan gambar
+// ditentukan saat kotak dibuat. Status merekam berubah terus dan diperbarui tanpa membuat ulang.
+export const tileKey = (camera) =>
+  JSON.stringify([camera.name, camera.code, camera.can_download, camera.workspace.name, camera.workspace.slug, camera.workspace.timezone]);

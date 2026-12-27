@@ -213,11 +213,29 @@ Uji dari VPS: `ping 10.10.0.11`. Sesudah tersambung, STB bisa diurus dari jauh l
 
 ## 5. Aplikasi HP dan TV
 
-**Aplikasi belum pernah berhasil dibangun atau dicoba.** Kodenya ada di cabang `tahap-6-android`, dan APK-nya dibangun di GitHub Actions, bukan di laptop.
+**Aplikasi belum dicoba di HP atau TV sungguhan, dan tampilannya masih yang lama.** Kodenya ada di cabang `tahap-6-android`. Aplikasi HP lulus uji alur di emulator; aplikasi TV sudah bisa dibangun, belum diuji.
 
-1. Perbaiki tagihan GitHub (**Settings > Billing & plans**). Tanpa itu Actions menolak bekerja.
-2. Sekali saja, buat kunci tanda tangan: `deploy/buat-kunci-android.sh` (perlu Java dan `gh`). Simpan berkas kuncinya.
-3. Dorong cabang itu (atau jalankan ulang workflow **Android** di tab Actions), lalu unduh artefak `apk`. Tag `v1.0.0` di cabang itu memunculkannya di Releases.
+Bangun di Mac (perlu Java 21 dan Android SDK), dari cabang itu:
+
+```bash
+gradle -p android-app :mobile:assembleDebug :tv:assembleDebug
+```
+
+APK-nya ada di `android-app/mobile/build/outputs/apk/debug/` dan `android-app/tv/build/outputs/apk/debug/`. Itu APK uji.
+
+APK bertanda tangan juga dibuat di Mac, dari cabang itu. Sekali saja, buat kunci tanda tangan, lalu **cadangkan berkas dan sandinya**:
+
+```bash
+deploy/buat-kunci-android.sh
+```
+
+Tiap rilis (angka versi naik), APK dibangun lalu diunggah ke GitHub Release:
+
+```bash
+deploy/rilis-android.sh 1.0.0
+```
+
+GitHub Actions tidak jalan sendiri lagi (hemat kuota); bila perlu, jalankan manual dari tab **Actions**.
 
 Pasang APK `mobile` di HP dan APK `tv` di TV. Isi alamat server `https://cctv.sekolah.sch.id`.
 

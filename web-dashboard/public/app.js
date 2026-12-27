@@ -1,9 +1,10 @@
 import { dayRange, layout, segmentAt, nextSegment } from './timeline.js';
-import { CLIP_LENGTHS, wallTime, timeOfDay, clipURL, clipName, clipNotice, clipFailure } from './clip.js';
-import { $, api, element, formDialog, statusBadge, handleUnauthorized, Unauthorized } from './ui.js';
-import { loadManage } from './manage.js';
+import { $, api, element, button, handleUnauthorized, Unauthorized } from './ui.js';
+import { openClip, dateIn } from './clipdialog.js';
+import { renderTree, markSelected, handlePick } from './sidebar.js';
+import { loadManage, leaveManage } from './manage.js';
 import { loadDevices } from './devices.js';
-import { setCameras, showLive, focusCamera } from './live.js';
+import { setCameras, showLive, focusCamera, selectedCamera, handleOpenRecording } from './live.js';
 
 const video = $('video');
 const SPEEDS = [1, 1.5, 2, 4];
@@ -16,12 +17,13 @@ const state = {
   index: -1,
   speed: 1,
   request: 0, // untuk mengabaikan balasan lama
+  pending: null, // saat yang diminta dari halaman Pantau, menunggu rekaman termuat
 };
 
 // ---- masuk dan keluar ----
 
 function showLogin() {
-  showLive(false);
+  showLive(null);
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -58,6 +60,28 @@ $('login-form').addEventListener('submit', async (e) => {
   error.hidden = false;
 });
 
+$('peek').addEventListener('click', () => {
+  const input = $('login-form').elements.namedItem('password');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('peek').textContent = show ? 'Tutup' : 'Lihat';
+  $('peek').setAttribute('aria-pressed', String(show));
+});
+
+// Menu akun tertutup bila diklik di luarnya.
+document.addEventListener('click', (e) => {
+  if (!$('account').contains(e.target)) $('account').open = false;
+});
+
+const todayFormat = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const nowFormat = new Intl.DateTimeFormat('id-ID', { timeStyle: 'medium' });
+function tick() {
+  $('today').textContent = todayFormat.format(Date.now());
+  $('now').textContent = nowFormat.format(Date.now());
+}
+setInterval(tick, 1000);
+tick();
+
 $('logout').addEventListener('click', async () => {
   await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   location.reload();
@@ -69,7 +93,11 @@ async function start() {
     $('login').hidden = true;
     $('app').hidden = false;
     $('user').textContent = state.me.name;
+    $('avatar').textContent = state.me.name.slice(0, 1);
+    $('account-email').textContent = state.me.email;
+    $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
     $('manage-link').hidden = !state.me.can_manage;
+    $('users-link').hidden = !state.me.is_super_admin;
     await route();
   } catch (err) {
     if (!(err instanceof Unauthorized)) {
@@ -82,25 +110,42 @@ async function start() {
 
 // ---- halaman ----
 
-const PAGES = ['pantau', 'rekaman', 'kelola', 'perangkat'];
+const WATCH = ['pantau', 'multi', 'rekaman'];
+const MANAGE = ['kelola', 'bagikan', 'akun'];
+
+function currentPage() {
+  const page = location.hash.slice(1);
+  if (page === 'akun' && !state.me.is_super_admin) return state.me.can_manage ? 'kelola' : 'pantau';
+  if (MANAGE.includes(page)) return state.me.can_manage ? page : 'pantau';
+  return WATCH.includes(page) || page === 'perangkat' ? page : 'pantau';
+}
 
 async function route() {
   if (!state.me) return;
-  let page = location.hash.slice(1);
-  if (!PAGES.includes(page) || (page === 'kelola' && !state.me.can_manage)) page = 'pantau';
-  const watching = page === 'pantau' || page === 'rekaman';
-  for (const name of PAGES) $(`page-${name}`).hidden = name !== page;
+  const page = currentPage();
+  const watching = WATCH.includes(page);
   $('watch').hidden = !watching;
+  $('manage').hidden = watching;
+  $('page-pantau').hidden = page !== 'pantau' && page !== 'multi';
+  $('page-rekaman').hidden = page !== 'rekaman';
+  $('page-perangkat').hidden = page !== 'perangkat';
+  $('manage-body').hidden = page === 'perangkat';
+  $('manage-menu').hidden = !state.me.can_manage;
+  $('sidebar').hidden = page === 'multi';
+  $('menu').hidden = !watching || page === 'multi';
+  closeTree();
   for (const link of document.querySelectorAll('.page-link')) {
-    if (link.hash === `#${page}`) link.setAttribute('aria-current', 'page');
+    const current = link.hash === `#${page}` || (link.id === 'manage-link' && MANAGE.includes(page));
+    if (current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  $('menu').hidden = !watching;
   if (page !== 'rekaman') video.pause();
-  showLive(page === 'pantau');
-  if (page === 'kelola') await loadManage(state.me);
-  else if (page === 'perangkat') await loadDevices();
-  else await loadTree(); // kamera dan izin bisa berubah sejak terakhir dibuka
+  showLive(page === 'pantau' || page === 'multi' ? page : null);
+  if (MANAGE.includes(page)) return loadManage(state.me, page);
+  leaveManage();
+  if (page === 'perangkat') return loadDevices();
+  await loadTree(); // kamera dan izin bisa berubah sejak terakhir dibuka
+  if (page === 'rekaman') openRecordingPage();
 }
 
 window.addEventListener('hashchange', () => route().catch(() => {}));
@@ -108,57 +153,87 @@ window.addEventListener('hashchange', () => route().catch(() => {}));
 // ---- daftar kamera ----
 
 async function loadTree() {
-  const tree = $('tree');
   const workspaces = await api('/api/workspaces');
   const lists = await Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`)));
-  setCameras(workspaces.flatMap((workspace, i) => lists[i].map((cam) => ({ ...cam, workspace }))));
-  tree.replaceChildren();
-  workspaces.forEach((workspace, i) => {
-    const group = element('details', 'mb-1');
-    group.open = true;
-    group.append(element('summary', 'cursor-pointer py-1 font-medium', workspace.name));
-    for (const cam of lists[i]) {
-      const button = element('button', 'camera flex w-full flex-wrap items-center justify-between gap-x-2 rounded px-3 py-1.5 text-left hover:bg-zinc-800 aria-current:bg-zinc-800 aria-current:text-accent');
-      button.type = 'button';
-      button.append(element('span', '', cam.name), statusBadge(cam, workspace.node));
-      if (state.camera?.id === cam.id) button.setAttribute('aria-current', 'true');
-      button.addEventListener('click', () => {
-        if (!$('page-pantau').hidden) {
-          closeTree();
-          return focusCamera(cam.id);
-        }
-        selectCamera(button, { id: cam.id, name: cam.name, can_download: cam.can_download, workspace });
-      });
-      group.append(button);
-    }
-    tree.append(group);
-  });
-  if (!workspaces.length) tree.append(element('p', 'text-zinc-400', 'Belum ada kamera yang bisa Anda lihat.'));
+  const cameras = workspaces.flatMap((workspace, i) => lists[i].map((cam) => ({ ...cam, workspace })));
+  setCameras(cameras);
+  renderTree(workspaces, lists);
+  refreshChosen(cameras);
+  if (!$('page-rekaman').hidden) markSelected(state.camera?.id ?? null);
 }
 
 $('menu').addEventListener('click', () => {
-  const open = $('tree').classList.toggle('hidden') === false;
+  const open = $('sidebar').toggleAttribute('data-open');
   $('menu').setAttribute('aria-expanded', String(open));
 });
 
 function closeTree() {
-  $('tree').classList.add('hidden');
+  $('sidebar').removeAttribute('data-open');
   $('menu').setAttribute('aria-expanded', 'false');
 }
 
-function selectCamera(button, camera) {
-  for (const b of document.querySelectorAll('.camera')) b.removeAttribute('aria-current');
-  button.setAttribute('aria-current', 'true');
+handlePick((camera, workspace) => {
   closeTree();
-  state.camera = camera;
-  $('title').textContent = `${camera.workspace.name} - ${camera.name}`;
-  if (!$('date').value) $('date').value = today(camera.workspace.timezone);
+  if (!$('page-pantau').hidden) return focusCamera(camera.id);
+  state.pending = null;
+  chooseCamera(camera, workspace);
+  markSelected(camera.id);
   loadDay();
+});
+
+function chooseCamera(camera, workspace) {
+  state.camera = { id: camera.id, name: camera.name, can_download: camera.can_download, workspace };
+  $('title').textContent = `${workspace.name} / ${camera.name}`;
+  if (!$('date').value) $('date').value = dateIn(workspace.timezone, Date.now());
 }
 
-const today = (timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
+// Kamera yang sedang dibuka di Rekaman bisa dicabut izinnya, dinonaktifkan,
+// atau pilihan akun sebelumnya: rekamannya tidak boleh tetap tampil.
+function refreshChosen(cameras) {
+  if (!state.camera) return;
+  const camera = cameras.find((c) => c.id === state.camera.id);
+  if (camera) {
+    state.camera.can_download = camera.can_download;
+    $('download').hidden = $('clip').hidden = state.index < 0 || !camera.can_download;
+    return;
+  }
+  state.request++; // balasan yang masih ditunggu tidak berlaku lagi
+  stop();
+  state.camera = null;
+  state.day = null;
+  state.segments = [];
+  state.pending = null;
+  $('segments').replaceChildren();
+  $('title').textContent = 'Pilih kamera';
+  $('status').textContent = '';
+  $('retry').hidden = true;
+}
 
-$('date').addEventListener('change', () => state.camera && $('date').value && loadDay());
+// Halaman Rekaman memakai kamera yang terpilih di Pantau bila belum ada pilihan.
+function openRecordingPage() {
+  if (!state.camera) {
+    const camera = selectedCamera();
+    if (!camera) return;
+    chooseCamera(camera, camera.workspace);
+    markSelected(camera.id);
+    loadDay();
+  } else if (state.pending !== null) {
+    loadDay();
+  }
+}
+
+handleOpenRecording((camera, ms) => {
+  state.pending = ms;
+  chooseCamera(camera, camera.workspace);
+  $('date').value = dateIn(camera.workspace.timezone, ms);
+  location.hash = '#rekaman';
+});
+
+$('date').addEventListener('change', () => {
+  if (!state.camera || !$('date').value) return;
+  state.pending = null;
+  loadDay();
+});
 $('retry').addEventListener('click', () => loadDay());
 
 // ---- rekaman satu hari ----
@@ -181,8 +256,16 @@ async function loadDay() {
     const unsure = segments.filter((s) => s.time_uncertain).length;
     $('status').textContent = segments.length ? `${segments.length} potongan rekaman.` : 'Tidak ada rekaman pada tanggal ini.';
     if (unsure) $('status').textContent += ` ${unsure} di antaranya (kuning) jamnya tidak pasti.`;
+    const wanted = state.pending;
+    state.pending = null;
+    if (!segments.length) return;
+    if (wanted !== null && seekTo(wanted)) return;
+    if (wanted !== null) {
+      $('status').textContent = 'Belum ada rekaman pada jam itu. Yang baru saja terjadi mungkin belum terunggah.';
+      return play(segments.length - 1, 0, false);
+    }
     // Potongan pertama bisa mulai sebelum tengah malam: tampilkan dari awal hari.
-    if (segments.length) play(0, Math.max(0, (state.day.from - Date.parse(segments[0].started_at)) / 1000), false);
+    play(0, Math.max(0, (state.day.from - Date.parse(segments[0].started_at)) / 1000), false);
   } catch (err) {
     if (request !== state.request || err instanceof Unauthorized) return;
     $('status').textContent = 'Rekaman tidak bisa dimuat.';
@@ -192,7 +275,9 @@ async function loadDay() {
 
 function render() {
   const bars = layout(state.segments, state.day.from, state.day.to).map(({ leftPct, widthPct, uncertain }) => {
-    const bar = element('div', `absolute inset-y-0 min-w-px ${uncertain ? 'bg-amber-500' : 'bg-sky-600'}`);
+    const bar = element('div', `absolute inset-y-0 min-w-px ${uncertain ? 'bg-amber-500' : 'bg-accent'}`);
+    bar.classList.add('inset-y-[5px]');
+    bar.classList.remove('inset-y-0');
     bar.style.left = `${leftPct}%`;
     bar.style.width = `${widthPct}%`;
     return bar;
@@ -236,11 +321,13 @@ function play(index, offsetSec, autoplay = true) {
   showPosition();
 }
 
+// Memutar dari saat itu, atau potongan sesudahnya. false bila tidak ada keduanya.
 function seekTo(ms) {
   const hit = segmentAt(state.segments, ms);
-  if (hit) return play(hit.index, hit.offsetSec);
-  const next = nextSegment(state.segments, ms);
-  if (next !== null) play(next, 0);
+  const next = hit ? null : nextSegment(state.segments, ms);
+  if (hit) play(hit.index, hit.offsetSec);
+  else if (next !== null) play(next, 0);
+  return !!hit || next !== null;
 }
 
 function position() {
@@ -264,33 +351,11 @@ function showPosition() {
 // ---- klip kejadian ----
 
 $('clip').addEventListener('click', () => {
-  const { id, workspace } = state.camera;
-  const date = $('date').value;
-  const zone = workspace.timezone;
   // Potongan pertama bisa mulai sebelum tengah malam: kolom jam tetap di tanggal ini.
   const at = Math.max(position(), state.day.from);
   video.pause();
-  formDialog('Unduh klip', [
-    { name: 'time', label: 'Mulai jam', type: 'time', step: 1, value: timeOfDay(at, zone), required: true },
-    { name: 'length', label: 'Lama', options: CLIP_LENGTHS, value: '60', hint: 'Klip bisa mulai beberapa detik lebih awal dari jam yang dipilih.' },
-  ], ({ time, length }) => saveClip(clipURL(id, wallTime(date, time, zone), length)), { action: 'Unduh' });
+  openClip(state.camera, at, (notice) => { $('status').textContent = notice; });
 });
-
-async function saveClip(url) {
-  const res = await fetch(url, { credentials: 'same-origin' }).catch(() => null);
-  if (res?.status === 401) {
-    showLogin();
-    throw new Unauthorized();
-  }
-  if (!res?.ok) throw new Error(clipFailure((await res?.json().catch(() => null))?.error));
-  const link = element('a', '');
-  link.href = URL.createObjectURL(await res.blob());
-  link.download = clipName(res.headers.get('Content-Disposition'));
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-  const notice = clipNotice(res.headers.get('X-Clip-Gap-Seconds'));
-  if (notice) $('status').textContent = notice;
-}
 
 video.addEventListener('timeupdate', showPosition);
 video.addEventListener('play', () => { $('play').textContent = 'Jeda'; video.playbackRate = state.speed; });
@@ -316,15 +381,13 @@ $('prev').addEventListener('click', () => state.index > 0 && play(state.index - 
 $('next').addEventListener('click', () => state.index >= 0 && play(state.index + 1, 0));
 
 for (const speed of SPEEDS) {
-  const button = element('button', 'rounded border border-zinc-700 px-2 py-1 aria-pressed:bg-accent aria-pressed:text-night', `${String(speed).replace('.', ',')}x`);
-  button.type = 'button';
-  button.setAttribute('aria-pressed', String(speed === 1));
-  button.addEventListener('click', () => {
+  const b = button(`${String(speed).replace('.', ',')}x`, () => {
     state.speed = speed;
     video.playbackRate = speed;
-    for (const b of $('speeds').children) b.setAttribute('aria-pressed', String(b === button));
-  });
-  $('speeds').append(button);
+    for (const other of $('speeds').children) other.setAttribute('aria-pressed', String(other === b));
+  }, 'h-[30px] rounded-[7px] border-0 px-2 font-bold aria-pressed:bg-accent aria-pressed:text-white');
+  b.setAttribute('aria-pressed', String(speed === 1));
+  $('speeds').append(b);
 }
 
 $('timeline').addEventListener('click', (e) => {
@@ -351,9 +414,9 @@ $('timeline').addEventListener('keydown', (e) => {
   }
 });
 
-// Status dan izin kamera bisa berubah selagi Pantau dibiarkan terbuka.
+// Status dan izin kamera bisa berubah selagi halaman tonton dibiarkan terbuka.
 setInterval(() => {
-  if (state.me && !$('app').hidden && !$('page-pantau').hidden && !document.hidden) loadTree().catch(() => {});
+  if (state.me && !$('app').hidden && !$('watch').hidden && !document.hidden) loadTree().catch(() => {});
 }, 30000);
 
 start();

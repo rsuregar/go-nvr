@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './public/layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, savedSize, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding, tileKey } from './public/layout.js';
 
 test('susunan 1 sampai 16, mendatar dan tegak', () => {
   assert.deepEqual(SIZES, [1, 2, 4, 6, 9, 12, 16]);
   const shape = (portrait) => SIZES.map((n) => { const g = grid(n, portrait); return `${g.cols}x${g.rows}`; });
-  assert.deepEqual(shape(false), ['1x1', '2x1', '2x2', '3x2', '3x3', '4x3', '4x4']);
+  assert.deepEqual(shape(false), ['1x1', '2x1', '2x2', '3x3', '3x3', '4x3', '4x4']);
+  // 6 mendatar: satu kamera besar (2x2) dan lima kecil.
+  assert.deepEqual(SIZES.filter((n) => grid(n, false).big), [6]);
+  assert.deepEqual(SIZES.filter((n) => grid(n, true).big), []);
   assert.deepEqual(shape(true), ['1x1', '1x2', '2x2', '2x3', '3x3', '3x4', '4x4']);
 });
 
@@ -71,4 +74,20 @@ test('Pantau bisa dibatasi ke satu gedung', () => {
   assert.deepEqual(byBuilding(cameras, 7).map((c) => c.id), [1, 3]);
   assert.deepEqual(byBuilding(cameras, 0).map((c) => c.id), [1, 2, 3]);
   assert.deepEqual(byBuilding(cameras, 99).map((c) => c.id), [1, 2, 3], 'gedung yang hilang berarti semua');
+});
+
+test('susunan tersimpan yang tidak dikenal kembali ke bawaan halaman itu', () => {
+  assert.equal(savedSize('9', 6), 9);
+  assert.equal(savedSize(null, 6), 6);
+  assert.equal(savedSize('7', 16), 16);
+  assert.equal(savedSize('', 16), 16);
+});
+
+test('tileKey: kotak dibuat ulang bila nama atau hak unduh berubah, bukan bila status berubah', () => {
+  const camera = { id: 1, code: 'gerbang', name: 'Gerbang', can_download: true, recording: true, workspace: { slug: 'g1', name: 'Gedung 1', timezone: 'Asia/Jakarta' } };
+  const key = tileKey(camera);
+  assert.equal(tileKey({ ...camera, recording: false, last_error: 'x' }), key);
+  assert.notEqual(tileKey({ ...camera, name: 'Gerbang depan' }), key);
+  assert.notEqual(tileKey({ ...camera, can_download: false }), key);
+  assert.notEqual(tileKey({ ...camera, workspace: { ...camera.workspace, name: 'Gedung Satu' } }), key);
 });

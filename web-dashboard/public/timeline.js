@@ -46,3 +46,10 @@ export function nextSegment(segments, tMs) {
   const index = segments.findIndex((s) => startOf(s) > tMs);
   return index < 0 ? null : index;
 }
+
+// Jendela garis waktu Pantau: sekian jam, berakhir di jam penuh berikutnya.
+export function hourWindow(nowMs, hours) {
+  const hour = 3_600_000;
+  const to = (Math.floor(nowMs / hour) + 1) * hour;
+  return { from: to - hours * hour, to };
+}
