@@ -40,8 +40,19 @@ CREATE TABLE cameras (
     rtsp_url     VARCHAR(512) NOT NULL,
     rtsp_sub_url VARCHAR(512) NULL,
     is_active    TINYINT(1)   NOT NULL DEFAULT 1,
+    main_codec        VARCHAR(16)  NULL, -- diisi heartbeat
+    sub_codec         VARCHAR(16)  NULL,
+    last_recording_at DATETIME(3)  NULL,
+    last_error        VARCHAR(500) NULL,
     UNIQUE KEY uk_camera_code (workspace_id, camera_code),
     CONSTRAINT fk_cameras_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE node_status (
+    workspace_id BIGINT      NOT NULL PRIMARY KEY,
+    last_seen_at DATETIME(3) NOT NULL,
+    data         JSON        NOT NULL,
+    CONSTRAINT fk_node_status_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE recordings (

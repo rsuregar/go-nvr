@@ -20,15 +20,17 @@ import (
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/server"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/status"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/uploader"
 )
 
 const (
-	configEvery   = time.Minute
-	configRetry   = 5 * time.Second // sampai config pertama didapat
-	finalizeEvery = 5 * time.Second
-	uploadEvery   = 15 * time.Second
-	uploadMaxWait = 5 * time.Minute
+	configEvery    = time.Minute
+	heartbeatEvery = time.Minute
+	configRetry    = 5 * time.Second // sampai config pertama didapat
+	finalizeEvery  = 5 * time.Second
+	uploadEvery    = 15 * time.Second
+	uploadMaxWait  = 5 * time.Minute
 
 	minFreePercent = 10
 	clockWait      = 2 * time.Minute
@@ -62,6 +64,10 @@ func run(ctx context.Context, configPath string) error {
 	api := server.New(cfg.ServerURL, cfg.EdgeKey)
 	options := recorder.Options{FFmpeg: cfg.FFmpeg, RecDir: filepath.Join(cfg.DataDir, "rec"),
 		SegmentSeconds: cfg.SegmentSeconds, Log: slog.Default()}
+	outbox, bad := filepath.Join(cfg.DataDir, "outbox"), filepath.Join(cfg.DataDir, "rusak")
+	dropped := filepath.Join(cfg.DataDir, "dibuang")
+	collector := &status.Collector{RecDir: options.RecDir, Outbox: outbox, Bad: bad, CountFile: dropped}
+	options.OnError = collector.OnError
 	if n, err := recorder.KillOrphans(ctx, cfg.FFmpeg, options.RecDir); err != nil {
 		slog.Warn("FFmpeg sisa tidak bisa diperiksa", "err", err)
 	} else if n > 0 {
@@ -70,9 +76,9 @@ func run(ctx context.Context, configPath string) error {
 	sup := newSupervisor(func(ctx context.Context, cam recorder.Camera, onRun func(string, bool)) {
 		recorder.Run(ctx, cam, options, onRun)
 	})
-	outbox := filepath.Join(cfg.DataDir, "outbox")
+	collector.IsActive = sup.isActive
 	finalizer := &finalize.Finalizer{FFmpeg: cfg.FFmpeg, FFprobe: cfg.FFprobe, RecDir: options.RecDir,
-		OutboxDir: outbox, BadDir: filepath.Join(cfg.DataDir, "rusak"), IsActive: sup.isActive}
+		OutboxDir: outbox, BadDir: bad, IsActive: sup.isActive}
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
 
 	var wg sync.WaitGroup
@@ -87,7 +93,10 @@ func run(ctx context.Context, configPath string) error {
 	cache := filepath.Join(cfg.DataDir, "cameras.json")
 	wg.Go(func() {
 		defer sup.stop()
-		apply := func(cams []recorder.Camera) { sup.apply(ctx, cams) }
+		apply := func(cams []recorder.Camera) {
+			sup.apply(ctx, cams)
+			collector.SetCameras(cams)
+		}
 		if cams, err := loadCameras(cache); err != nil {
 			slog.Warn("config tersimpan tidak terbaca", "err", err)
 		} else if len(cams) > 0 {
@@ -106,7 +115,15 @@ func run(ctx context.Context, configPath string) error {
 			return configEvery
 		})
 	})
-	trimmer := &disk.Trimmer{Outbox: outbox, Bad: finalizer.BadDir, CountFile: filepath.Join(cfg.DataDir, "dibuang"),
+	wg.Go(func() {
+		every(ctx, func() time.Duration {
+			if err := api.Heartbeat(ctx, collector.Report()); err != nil && ctx.Err() == nil {
+				slog.Warn("heartbeat tidak sampai", "err", err)
+			}
+			return heartbeatEvery
+		})
+	})
+	trimmer := &disk.Trimmer{Outbox: outbox, Bad: bad, CountFile: dropped,
 		Low: disk.Low(cfg.DataDir, minFreePercent)}
 	wg.Go(func() {
 		every(ctx, func() time.Duration {

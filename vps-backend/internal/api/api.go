@@ -45,6 +45,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/edge/config", s.requireEdge(s.edgeConfig))
 	mux.HandleFunc("POST /api/edge/uploads", s.requireEdge(s.edgeUpload))
+	mux.HandleFunc("POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat))
 	mux.HandleFunc("POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete))
 	return mux
 }

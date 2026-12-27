@@ -279,3 +279,24 @@ func TestLowBitrateReachesDisk(t *testing.T) {
 		t.Fatalf("yang sudah ada di disk hanya %.1f detik (%v: %s)", seconds, err, out)
 	}
 }
+
+func TestOnErrorRedacted(t *testing.T) {
+	t.Parallel()
+	o, r := options(t), &runs{}
+	o.FFmpeg = script(t, `echo "method DESCRIBE failed: 401 rtsp://admin:KODE@10.0.0.9/ch1" >&2; exit 1`)
+	got := make(chan string, 100)
+	o.OnError = func(id int64, msg string) {
+		if id == 7 {
+			got <- msg
+		}
+	}
+	start(t, "rtsp://admin:KODE@10.0.0.9/ch1", o, r)
+	select {
+	case msg := <-got:
+		if strings.Contains(msg, "KODE") || !strings.Contains(msg, "401 rtsp://***@10.0.0.9") {
+			t.Errorf("pesan: %s", msg)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("tidak ada laporan error")
+	}
+}

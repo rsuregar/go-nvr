@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -27,6 +28,7 @@ type Options struct {
 	SegmentSeconds           int
 	StallAfter, RestartDelay time.Duration // nol berarti bawaan 30 dan 5 detik
 	Log                      *slog.Logger
+	OnError                  func(cameraID int64, message string) // pesan sudah disensor
 }
 
 const stopGrace = 5 * time.Second
@@ -58,6 +60,9 @@ func Run(ctx context.Context, cam Camera, o Options, onRun func(runDir string, a
 	for ctx.Err() == nil {
 		if err := runOnce(ctx, cam, o, log, onRun); err != nil && ctx.Err() == nil {
 			log.Warn("perekaman berhenti, diulang", "err", Redact(err.Error()))
+			if o.OnError != nil {
+				o.OnError(cam.ID, Redact(err.Error()))
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -66,7 +71,7 @@ func Run(ctx context.Context, cam Camera, o Options, onRun func(runDir string, a
 	}
 }
 
-func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun func(string, bool)) error {
+func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun func(string, bool)) (err error) {
 	uid := make([]byte, 8)
 	rand.Read(uid)
 	dir := filepath.Join(o.RecDir, strconv.FormatInt(cam.ID, 10), hex.EncodeToString(uid))
@@ -79,6 +84,13 @@ func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun
 	cmd := exec.Command(o.FFmpeg, Args(cam.RTSPURL, dir, o.SegmentSeconds)...)
 	cmd.Env = append(os.Environ(), "TZ=UTC") // nama file memakai UTC
 	out := &lineLogger{log: log}
+	// Baris terakhir FFmpeg biasanya menyebut sebabnya (kode salah, kamera tidak terjangkau).
+	// Semua jalur keluar menunggu FFmpeg selesai, jadi out sudah tidak ditulis lagi.
+	defer func() {
+		if err != nil && ctx.Err() == nil && out.last != "" {
+			err = fmt.Errorf("%w: %s", err, out.last)
+		}
+	}()
 	cmd.Stderr = out
 	cmd.WaitDelay = stopGrace
 	if err := cmd.Start(); err != nil {
@@ -135,8 +147,9 @@ func dirSize(dir string) (total int64) {
 
 // lineLogger meneruskan stderr FFmpeg per baris, setelah rahasia dihapus.
 type lineLogger struct {
-	log *slog.Logger
-	buf []byte
+	log  *slog.Logger
+	buf  []byte
+	last string // baris terakhir, sudah disensor
 }
 
 const maxLine = 4096
@@ -164,6 +177,7 @@ func (l *lineLogger) flush() {
 
 func (l *lineLogger) emit(line []byte) {
 	if line = bytes.TrimSpace(line); len(line) > 0 {
-		l.log.Warn("ffmpeg", "msg", Redact(string(line)))
+		l.last = Redact(string(line))
+		l.log.Warn("ffmpeg", "msg", l.last)
 	}
 }

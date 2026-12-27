@@ -12,6 +12,7 @@ import (
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/status"
 )
 
 type Client struct {
@@ -48,6 +49,10 @@ func (c *Client) Config(ctx context.Context) ([]recorder.Camera, error) {
 		return nil, err
 	}
 	return out.Cameras, nil
+}
+
+func (c *Client) Heartbeat(ctx context.Context, r status.Report) error {
+	return c.call(ctx, "POST", "/api/edge/heartbeat", r, nil)
 }
 
 func (c *Client) StartUpload(ctx context.Context, m finalize.Meta) (out UploadReply, err error) {
