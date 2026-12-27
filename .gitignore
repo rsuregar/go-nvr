@@ -1,0 +1,8 @@
+.env
+token.json
+client_secret*.json
+node_modules/
+/bin/
+.superpowers/
+.claude/
+.DS_Store
