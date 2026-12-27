@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/config"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/disk"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/server"
@@ -27,6 +28,8 @@ const (
 	finalizeEvery = 5 * time.Second
 	uploadEvery   = 15 * time.Second
 	uploadMaxWait = 5 * time.Minute
+
+	minFreePercent = 10
 )
 
 func main() {
@@ -93,8 +96,16 @@ func run(ctx context.Context, configPath string) error {
 			return configEvery
 		})
 	})
+	trimmer := &disk.Trimmer{Outbox: outbox, Bad: finalizer.BadDir, CountFile: filepath.Join(cfg.DataDir, "dibuang"),
+		Low: disk.Low(cfg.DataDir, minFreePercent)}
 	wg.Go(func() {
 		every(ctx, func() time.Duration {
+			// Sebelum merapikan: remux perlu ruang.
+			if n, err := trimmer.Run(); err != nil {
+				slog.Error("disk hampir penuh dan tidak bisa dikosongkan", "err", err)
+			} else if n > 0 {
+				slog.Error("disk hampir penuh: potongan tertua dibuang", "jumlah", n)
+			}
 			if _, _, err := finalizer.ScanOnce(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("merapikan gagal", "err", err)
 			}
