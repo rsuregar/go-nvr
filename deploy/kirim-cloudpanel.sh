@@ -12,6 +12,6 @@ trap 'rm -rf "$out"' EXIT
 cp -R web-dashboard/public "$out/web"
 cp database/schema.sql "$out/"
 cp deploy/pasang-cloudpanel.sh "$out/pasang.sh"
-COPYFILE_DISABLE=1 tar -C "$out" -cf - . |
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$out" -cf - . |
   ssh "$host" 'rm -rf ~/netra-pasang && mkdir -m 755 ~/netra-pasang && tar -C ~/netra-pasang -xf -'
 echo "Terkirim. Di server: sudo bash ~/netra-pasang/pasang.sh <email-pemilik>"
