@@ -17,8 +17,18 @@ type Config struct {
 	DriveFakeURL    string // hanya untuk tes, wajib loopback
 }
 
+// Load membaca pengaturan dan mewajibkan database.
 func Load() (Config, error) {
-	c := Config{
+	c := Read()
+	if c.DBDSN == "" {
+		return c, errors.New("DB_DSN belum diisi")
+	}
+	return c, nil
+}
+
+// Read membaca pengaturan tanpa memeriksanya, untuk perintah yang tidak memakai database.
+func Read() Config {
+	return Config{
 		DBDSN:           os.Getenv("DB_DSN"),
 		ListenAddr:      env("LISTEN_ADDR", "127.0.0.1:8080"),
 		WebDir:          os.Getenv("WEB_DIR"),
@@ -28,10 +38,6 @@ func Load() (Config, error) {
 		DriveRootName:   env("DRIVE_ROOT_NAME", "CCTV"),
 		DriveFakeURL:    os.Getenv("DRIVE_FAKE_URL"),
 	}
-	if c.DBDSN == "" {
-		return c, errors.New("DB_DSN belum diisi")
-	}
-	return c, nil
 }
 
 func env(key, fallback string) string {

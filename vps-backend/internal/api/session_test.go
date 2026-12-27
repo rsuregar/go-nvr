@@ -1,0 +1,78 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestLogin(t *testing.T) {
+	e := newEnv(t)
+	c := e.session()
+	if c.Name != "nvr_session" || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteStrictMode || c.Path != "/" || c.MaxAge != 604800 {
+		t.Errorf("cookie: %+v", c)
+	}
+	e.want(e.do("GET", "/api/me", nil), 401, `{"error":"unauthenticated"}`)
+	e.want(e.do("GET", "/api/me", nil, cookie(c)), 200, `{"name":"Nama","email":"admin@contoh.id","is_super_admin":true}`)
+	e.want(e.do("GET", "/api/me", nil, header("Authorization", "Bearer "+c.Value)), 200, "")
+
+	e.want(e.login(adminEmail, "salah-sekali"), 401, `{"error":"invalid_login"}`)
+	e.want(e.login("siapa@contoh.id", password), 401, `{"error":"invalid_login"}`)
+
+	r := e.do("POST", "/api/auth/login", nil, header("Content-Type", "text/plain"))
+	e.want(r, 415, "")
+
+	e.want(e.do("POST", "/api/auth/logout", nil, cookie(c)), 204, "")
+	e.want(e.do("GET", "/api/me", nil, cookie(c)), 401, "")
+}
+
+func TestOnlySuperAdminForNow(t *testing.T) {
+	e := newEnv(t)
+	e.addUser("biasa@contoh.id", false)
+	w := e.login("biasa@contoh.id", password)
+	e.want(w, 200, "")
+	e.want(e.do("GET", "/api/me", nil, cookie(w.Result().Cookies()[0])), 404, "")
+}
+
+func TestLoginRejectsHugeBody(t *testing.T) {
+	e := newEnv(t)
+	e.want(e.login(strings.Repeat("a", 70<<10), password), 400, "")
+}
+
+func TestLoginLimitPerEmail(t *testing.T) {
+	e := newEnv(t)
+	for i := range 5 {
+		// huruf besar/kecil dan spasi tidak boleh menjadi jalan memutar
+		e.want(e.login([]string{adminEmail, " ADMIN@contoh.id "}[i%2], "salah-sekali"), 401, "")
+	}
+	e.want(e.login(adminEmail, password), 429, `{"error":"too_many_attempts"}`)
+	e.now = e.now.Add(15 * time.Minute)
+	e.want(e.login(adminEmail, password), 200, "")
+}
+
+func TestLoginLimitPerIP(t *testing.T) {
+	e := newEnv(t)
+	// elemen terakhir ditulis Caddy; sisanya bisa dipalsukan klien
+	from := func(fake int, ip string) opt {
+		return header("X-Forwarded-For", fmt.Sprintf("10.9.9.%d, %s", fake, ip))
+	}
+	for i := range 20 {
+		e.want(e.login(fmt.Sprintf("u%d@contoh.id", i), "salah-sekali", from(i, "198.51.100.7")), 401, "")
+	}
+	e.want(e.login(adminEmail, password, from(99, "198.51.100.7")), 429, "")
+	e.want(e.login(adminEmail, password, from(99, "198.51.100.8")), 200, "")
+}
+
+func TestSessionSlides(t *testing.T) {
+	e := newEnv(t)
+	c := e.session()
+	day := 24 * time.Hour
+	for range 2 {
+		e.now = e.now.Add(6 * day)
+		e.want(e.do("GET", "/api/me", nil, cookie(c)), 200, "")
+	}
+	e.now = e.now.Add(7*day + time.Second)
+	e.want(e.do("GET", "/api/me", nil, cookie(c)), 401, "")
+}

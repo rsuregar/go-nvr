@@ -1,0 +1,74 @@
+// Package api berisi semua endpoint HTTP.
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"mime"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
+)
+
+const maxBody = 64 << 10
+
+type Server struct {
+	Store *store.Store
+	Cfg   config.Config
+	Now   func() time.Time
+
+	loginMu    sync.Mutex
+	emailLimit *auth.Limiter
+	ipLimit    *auth.Limiter
+}
+
+// Handler merangkai semua endpoint. Dipanggil sekali.
+func (s *Server) Handler() http.Handler {
+	s.emailLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
+	s.ipLimit = auth.NewLimiter(20, 15*time.Minute, s.Now)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/me", s.requireUser(s.me))
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+func fail(w http.ResponseWriter, code int, kind string) {
+	writeJSON(w, code, map[string]string{"error": kind})
+}
+
+// failErr memetakan kesalahan dalam; rinciannya hanya masuk log.
+func failErr(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_found")
+		return
+	}
+	slog.Error("permintaan gagal", "method", r.Method, "path", r.URL.Path, "err", err)
+	fail(w, http.StatusInternalServerError, "internal")
+}
+
+// readJSON mewajibkan application/json; bersama SameSite=Strict ini menutup CSRF lewat form.
+func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	if ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); ct != "application/json" {
+		fail(w, http.StatusUnsupportedMediaType, "json_required")
+		return false
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		fail(w, http.StatusBadRequest, "invalid_request")
+		return false
+	}
+	return true
+}
