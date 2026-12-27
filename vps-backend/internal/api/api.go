@@ -38,6 +38,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/me", s.requireUser(s.me))
+	mux.HandleFunc("GET /api/workspaces", s.requireUser(s.workspaces))
+	mux.HandleFunc("GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras))
+	mux.HandleFunc("GET /api/cameras/{id}/recordings", s.requireUser(s.recordings))
+	mux.HandleFunc("GET /api/recordings/{id}/stream", s.requireUser(s.stream))
 
 	mux.HandleFunc("GET /api/edge/config", s.requireEdge(s.edgeConfig))
 	mux.HandleFunc("POST /api/edge/uploads", s.requireEdge(s.edgeUpload))

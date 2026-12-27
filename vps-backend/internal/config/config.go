@@ -3,6 +3,8 @@ package config
 
 import (
 	"errors"
+	"net"
+	"net/url"
 	"os"
 )
 
@@ -22,6 +24,9 @@ func Load() (Config, error) {
 	c := Read()
 	if c.DBDSN == "" {
 		return c, errors.New("DB_DSN belum diisi")
+	}
+	if c.DriveFakeURL != "" && !isLoopback(c.DriveFakeURL) {
+		return c, errors.New("DRIVE_FAKE_URL hanya boleh ke mesin ini")
 	}
 	return c, nil
 }
@@ -45,4 +50,13 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func isLoopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback())
 }

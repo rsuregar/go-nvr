@@ -6,23 +6,28 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 	_ "time/tzdata" // zona waktu tersedia walau VPS tidak memasang tzdata
 
 	"golang.org/x/term"
 
+	"github.com/rsuregar/go-nvr/vps-backend/internal/api"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/drive"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/drive/drivetest"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
 
 var commands = map[string]func(ctx context.Context, args []string) error{
+	"serve":        serve,
 	"create-admin": createAdmin,
 	"seed":         seed,
 	"drive-login":  driveLogin,
@@ -33,7 +38,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) < 2 || commands[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "pakai: cctv-server <create-admin|seed|drive-login|drive-check> [opsi]")
+		fmt.Fprintln(os.Stderr, "pakai: cctv-server <serve|create-admin|seed|drive-login|drive-check> [opsi]")
 		os.Exit(2)
 	}
 	if err := commands[os.Args[1]](ctx, os.Args[2:]); err != nil {
@@ -49,6 +54,42 @@ func openStore() (config.Config, *store.Store, error) {
 	}
 	s, err := store.Open(cfg.DBDSN)
 	return cfg, s, err
+}
+
+func serve(ctx context.Context, _ []string) error {
+	cfg, s, err := openStore()
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	var dc *drive.Client
+	if cfg.DriveFakeURL != "" {
+		slog.Warn("memakai Drive palsu", "url", cfg.DriveFakeURL)
+		dc = drivetest.Client(cfg.DriveFakeURL)
+	} else if dc, err = drive.NewClient(context.WithoutCancel(ctx), cfg.DriveClientFile, cfg.DriveTokenFile); err != nil {
+		return err
+	}
+	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now}).Handler()
+	if cfg.WebDir != "" {
+		handler = api.WithWeb(handler, cfg.WebDir)
+	}
+
+	// Tanpa WriteTimeout: satu video bisa ditonton berjam-jam.
+	srv := &http.Server{Addr: cfg.ListenAddr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("server siap", "addr", cfg.ListenAddr)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(stop); err != nil {
+		return srv.Close()
+	}
+	return nil
 }
 
 func createAdmin(ctx context.Context, args []string) error {

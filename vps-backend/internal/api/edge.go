@@ -127,7 +127,7 @@ func (s *Server) edgeUpload(w http.ResponseWriter, r *http.Request) {
 	if rec.GDriveFileID != "" {
 		state, err := s.checkUploaded(ctx, rec)
 		if err != nil {
-			s.edgeFail(w, r, err)
+			s.failDrive(w, r, err)
 			return
 		}
 		switch state {
@@ -140,7 +140,7 @@ func (s *Server) edgeUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.GDriveFileID == "" {
 		if rec.GDriveFileID, err = s.Drive.NewID(ctx); err != nil {
-			s.edgeFail(w, r, driveError{err})
+			s.failDrive(w, r, driveError{err})
 			return
 		}
 		if err := s.Store.SetRecordingFile(ctx, rec.ID, rec.GDriveFileID); err != nil {
@@ -150,7 +150,7 @@ func (s *Server) edgeUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	url, err := s.openUpload(ctx, ws, cam, rec)
 	if err != nil {
-		s.edgeFail(w, r, err)
+		s.failDrive(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, uploadResponse{RecordingID: rec.ID, Status: store.StatusUploading, UploadURL: url})
@@ -173,7 +173,7 @@ func (s *Server) edgeComplete(w http.ResponseWriter, r *http.Request) {
 	state := uploadedOK
 	if rec.Status != store.StatusReady {
 		if state, err = s.checkUploaded(ctx, rec); err != nil {
-			s.edgeFail(w, r, err)
+			s.failDrive(w, r, err)
 			return
 		}
 	}
@@ -265,7 +265,8 @@ type driveError struct{ err error }
 func (e driveError) Error() string { return e.err.Error() }
 func (e driveError) Unwrap() error { return e.err }
 
-func (s *Server) edgeFail(w http.ResponseWriter, r *http.Request, err error) {
+// failDrive membedakan gangguan Drive (502) dari kesalahan server sendiri.
+func (s *Server) failDrive(w http.ResponseWriter, r *http.Request, err error) {
 	var de driveError
 	if errors.As(err, &de) {
 		slog.Error("Drive gagal", "path", r.URL.Path, "err", err)
