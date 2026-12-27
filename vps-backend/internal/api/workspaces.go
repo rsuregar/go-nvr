@@ -1,0 +1,165 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
+)
+
+const (
+	maxName = 150
+	// STB yang diam lebih lama dari ini dianggap mati (PRD 1).
+	nodeOnline = 150 * time.Second
+)
+
+// code berlaku untuk slug gedung dan kode kamera: keduanya menjadi nama folder dan path live.
+var code = regexp.MustCompile(`^[a-z0-9-]{1,100}$`)
+
+func validName(s string) bool { return s != "" && utf8.RuneCountInString(s) <= maxName }
+
+// "Local" diterima Go tetapi artinya zona VPS, bukan zona gedung.
+func validTimezone(s string) bool {
+	_, err := time.LoadLocation(s)
+	return err == nil && s != "" && s != "Local" && len(s) <= 64
+}
+
+type nodeJSON struct {
+	Online     bool      `json:"online"`
+	LastSeenAt time.Time `json:"last_seen_at"`
+	store.NodeData
+}
+
+func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.Workspaces(r.Context())
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	type item struct {
+		ID        int64     `json:"id"`
+		Slug      string    `json:"slug"`
+		Name      string    `json:"name"`
+		Timezone  string    `json:"timezone"`
+		CanManage bool      `json:"can_manage"`
+		Node      *nodeJSON `json:"node,omitempty"` // keadaan STB, hanya untuk pengelola
+	}
+	g := current(r).grants
+	out := []item{}
+	for _, v := range list {
+		if !g.Sees(v.ID) {
+			continue
+		}
+		it := item{ID: v.ID, Slug: v.Slug, Name: v.Name, Timezone: v.Timezone, CanManage: g.Manage(v.ID)}
+		if it.CanManage {
+			switch n, err := s.Store.Node(r.Context(), v.ID); {
+			case err == nil:
+				it.Node = &nodeJSON{s.Now().Sub(n.LastSeenAt) <= nodeOnline, n.LastSeenAt, n.Data}
+			case !errors.Is(err, store.ErrNotFound):
+				failErr(w, r, err)
+				return
+			}
+		}
+		out = append(out, it)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Slug, Name, Timezone string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	ws := store.Workspace{Slug: in.Slug, Name: strings.TrimSpace(in.Name), Timezone: in.Timezone}
+	if ws.Timezone == "" {
+		ws.Timezone = "Asia/Jakarta"
+	}
+	switch {
+	case !code.MatchString(ws.Slug):
+		fail(w, http.StatusBadRequest, "invalid_slug")
+	case !validName(ws.Name):
+		fail(w, http.StatusBadRequest, "invalid_name")
+	case !validTimezone(ws.Timezone):
+		fail(w, http.StatusBadRequest, "invalid_timezone")
+	default:
+		key, hash := auth.NewToken()
+		id, err := s.Store.CreateWorkspace(r.Context(), ws, hash)
+		if err != nil {
+			failDuplicate(w, r, err, "slug_taken")
+			return
+		}
+		writeJSON(w, http.StatusCreated, map[string]any{"id": id, "edge_key": key})
+	}
+}
+
+func (s *Server) workspaceInPath(r *http.Request) (store.Workspace, error) {
+	id, err := pathID(r)
+	if err != nil {
+		return store.Workspace{}, err
+	}
+	return s.Store.WorkspaceByID(r.Context(), id)
+}
+
+func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.workspaceInPath(r)
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	var in struct{ Name, Timezone *string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Name != nil {
+		if ws.Name = strings.TrimSpace(*in.Name); !validName(ws.Name) {
+			fail(w, http.StatusBadRequest, "invalid_name")
+			return
+		}
+	}
+	if in.Timezone != nil {
+		if ws.Timezone = *in.Timezone; !validTimezone(ws.Timezone) {
+			fail(w, http.StatusBadRequest, "invalid_timezone")
+			return
+		}
+	}
+	if err := s.Store.UpdateWorkspace(r.Context(), ws); err != nil {
+		failErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.workspaceInPath(r)
+	if err == nil {
+		err = s.Store.DeleteWorkspace(r.Context(), ws.ID)
+	}
+	if errors.Is(err, store.ErrInUse) {
+		fail(w, http.StatusConflict, "has_cameras")
+		return
+	}
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// newEdgeKey mengganti kunci STB; yang lama langsung tidak berlaku.
+func (s *Server) newEdgeKey(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.workspaceInPath(r)
+	key, hash := auth.NewToken()
+	if err == nil {
+		err = s.Store.SetEdgeKey(r.Context(), ws.ID, hash)
+	}
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"edge_key": key})
+}

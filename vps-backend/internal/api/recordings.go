@@ -28,29 +28,6 @@ func pathID(r *http.Request) (int64, error) {
 	return id, nil
 }
 
-func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Store.Workspaces(r.Context())
-	if err != nil {
-		failErr(w, r, err)
-		return
-	}
-	type item struct {
-		ID        int64  `json:"id"`
-		Slug      string `json:"slug"`
-		Name      string `json:"name"`
-		Timezone  string `json:"timezone"`
-		CanManage bool   `json:"can_manage"`
-	}
-	g := current(r).grants
-	out := []item{}
-	for _, v := range list {
-		if g.Sees(v.ID) {
-			out = append(out, item{v.ID, v.Slug, v.Name, v.Timezone, g.Manage(v.ID)})
-		}
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 // seenWorkspace memuat gedung di URL. Gedung yang tidak boleh dilihat dibalas seperti tidak ada.
 func (s *Server) seenWorkspace(r *http.Request) (store.Workspace, error) {
 	id, err := pathID(r)
@@ -61,50 +38,6 @@ func (s *Server) seenWorkspace(r *http.Request) (store.Workspace, error) {
 		return store.Workspace{}, store.ErrNotFound
 	}
 	return s.Store.WorkspaceByID(r.Context(), id)
-}
-
-// viewableCamera: kamera tanpa izin dibalas seperti tidak ada (404, bukan 403).
-func (s *Server) viewableCamera(r *http.Request, id int64) (store.Camera, error) {
-	cam, err := s.Store.CameraByID(r.Context(), id)
-	if err == nil && !current(r).grants.View(cam.WorkspaceID, cam.ID) {
-		return store.Camera{}, store.ErrNotFound
-	}
-	return cam, err
-}
-
-func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
-	ws, err := s.seenWorkspace(r)
-	if err != nil {
-		failErr(w, r, err)
-		return
-	}
-	list, err := s.Store.CamerasByWorkspace(r.Context(), ws.ID)
-	if err != nil {
-		failErr(w, r, err)
-		return
-	}
-	type item struct {
-		ID          int64  `json:"id"`
-		Code        string `json:"code"`
-		Name        string `json:"name"`
-		IsActive    bool   `json:"is_active"`
-		CanDownload bool   `json:"can_download"`
-		RTSPURL     string `json:"rtsp_url,omitempty"` // hanya untuk pengelola
-		RTSPSubURL  string `json:"rtsp_sub_url,omitempty"`
-	}
-	g := current(r).grants
-	out := []item{}
-	for _, v := range list {
-		if !g.View(ws.ID, v.ID) {
-			continue
-		}
-		it := item{ID: v.ID, Code: v.Code, Name: v.Name, IsActive: v.IsActive, CanDownload: g.Download(ws.ID, v.ID)}
-		if g.Manage(ws.ID) {
-			it.RTSPURL, it.RTSPSubURL = v.RTSPURL, v.RTSPSubURL
-		}
-		out = append(out, it)
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) recordings(w http.ResponseWriter, r *http.Request) {

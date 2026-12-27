@@ -35,7 +35,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	t.Parallel() // tiap tes punya database sendiri
 	e := &env{t: t, now: time.Date(2026, 12, 27, 3, 0, 0, 0, time.UTC)}
-	e.srv = &Server{Store: storetest.New(t), Cfg: config.Config{CookieSecure: true, DriveRootName: "CCTV"},
+	e.srv = &Server{Store: storetest.New(t), Cfg: config.Config{CookieSecure: true, DriveRootName: "CCTV", RetentionDays: 30},
 		Now: func() time.Time { return e.now }}
 	e.h = e.srv.Handler()
 	e.addUser(adminEmail, true)

@@ -11,10 +11,17 @@ import (
 // ErrDuplicate berarti nilai yang harus unik sudah dipakai.
 var ErrDuplicate = errors.New("duplicate")
 
-func duplicate(err error) error {
+// ErrInUse berarti baris masih dirujuk data lain.
+var ErrInUse = errors.New("in use")
+
+func duplicate(err error) error { return mapMySQL(err, 1062, ErrDuplicate) }
+
+func inUse(err error) error { return mapMySQL(err, 1451, ErrInUse) }
+
+func mapMySQL(err error, number uint16, to error) error {
 	var m *mysql.MySQLError
-	if errors.As(err, &m) && m.Number == 1062 {
-		return ErrDuplicate
+	if errors.As(err, &m) && m.Number == number {
+		return to
 	}
 	return err
 }
