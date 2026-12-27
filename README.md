@@ -1,4 +1,6 @@
-# CCTV multi-gedung
+# NETRA
+
+CCTV multi-gedung Al Akhyar Islamic School. See to Protect.
 
 Rekaman kamera di tiap gedung diunggah ke Google Drive dan diputar lewat web.
 Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (rekam, unggah, putar ulang di web), Tahap 2 (tahan banting), dan Tahap 3 (user, gedung, kamera, izin).
@@ -87,7 +89,7 @@ Klip kejadian disusun di folder sementara sistem (`TMPDIR`); sisakan beberapa ra
 
 **Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30, paling besar 3650). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
 
-Pengaturan lain: `LISTEN_ADDR` (bawaan `127.0.0.1:8080`), `DRIVE_CLIENT_FILE`, `DRIVE_TOKEN_FILE`, `DRIVE_ROOT_NAME` (bawaan `CCTV`).
+Pengaturan lain: `LISTEN_ADDR` (bawaan `127.0.0.1:8080`), `DRIVE_CLIENT_FILE`, `DRIVE_TOKEN_FILE`, `DRIVE_ROOT_NAME` (bawaan `NETRA`), `DRIVE_OFF=1` (jalan tanpa Google Drive; rekaman tidak disimpan).
 `COOKIE_SECURE=false` hanya untuk mencoba tanpa HTTPS.
 
 ## Agen di STB

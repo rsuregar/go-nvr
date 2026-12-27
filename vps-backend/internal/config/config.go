@@ -23,6 +23,7 @@ type Config struct {
 	DriveClientFile string
 	DriveTokenFile  string
 	DriveRootName   string
+	DriveOff        bool   // dipasang sebelum Drive disambungkan: rekaman tidak disimpan
 	DriveFakeURL    string // hanya untuk tes, wajib loopback
 	RetentionDays   int
 	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
@@ -38,6 +39,9 @@ func Load() (Config, error) {
 	c := Read()
 	if c.DBDSN == "" {
 		return c, errors.New("DB_DSN belum diisi")
+	}
+	if v := os.Getenv("DRIVE_OFF"); v != "" && v != "0" && v != "1" {
+		return c, errors.New("DRIVE_OFF diisi 1 atau 0")
 	}
 	if c.DriveFakeURL != "" && !isLoopback(c.DriveFakeURL) {
 		return c, errors.New("DRIVE_FAKE_URL hanya boleh ke mesin ini")
@@ -76,8 +80,9 @@ func Read() Config {
 		CookieSecure:    os.Getenv("COOKIE_SECURE") != "false",
 		DriveClientFile: env("DRIVE_CLIENT_FILE", "client_secret.json"),
 		DriveTokenFile:  env("DRIVE_TOKEN_FILE", "token.json"),
-		DriveRootName:   env("DRIVE_ROOT_NAME", "CCTV"),
+		DriveRootName:   env("DRIVE_ROOT_NAME", "NETRA"),
 		DriveFakeURL:    os.Getenv("DRIVE_FAKE_URL"),
+		DriveOff:        os.Getenv("DRIVE_OFF") == "1",
 		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
 		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
 		TelegramToken:   os.Getenv("TELEGRAM_TOKEN"),

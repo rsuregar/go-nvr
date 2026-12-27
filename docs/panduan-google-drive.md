@@ -15,7 +15,7 @@ Nama menu di bawah mengikuti halaman bantuan Google per 27 Desember 2026. Google
 ## 2. Atur layar persetujuan
 
 1. Buka **Google Auth Platform**, tekan **Get started**.
-2. **Branding:** isi nama aplikasi (misalnya `CCTV`) dan email bantuan.
+2. **Branding:** isi nama aplikasi (misalnya `NETRA`) dan email bantuan.
 3. **Audience:** akun Workspace pilih **Internal**; akun Gmail pribadi pilih **External**. (Internal hanya tersedia bila proyek dibuat di bawah organisasi sekolah.)
 4. Isi email kontak, setujui, simpan.
 5. Buka **Data Access**, tambahkan scope `https://www.googleapis.com/auth/drive.file`. Scope ini hanya memberi akses ke berkas yang dibuat aplikasi ini sendiri, dan Google menggolongkannya tidak sensitif.

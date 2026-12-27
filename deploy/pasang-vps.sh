@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Memasang atau memperbarui server CCTV di VPS Ubuntu/Debian. Aman dijalankan berulang:
+# Memasang atau memperbarui server NETRA di VPS Ubuntu/Debian. Aman dijalankan berulang:
 # pengaturan, database, dan token yang sudah ada tidak disentuh.
 #
 #   sudo deploy/pasang-vps.sh cctv.sekolah.sch.id
@@ -52,13 +52,13 @@ chmod 700 "$AKAR/var/lib/cctv"
 env=$AKAR/etc/cctv/server.env
 if [ ! -f "$env" ]; then
   (umask 077 && cat >"$env") <<'ENV'
-# Pengaturan server CCTV. Sesudah diubah: sudo systemctl restart cctv-server
+# Pengaturan server NETRA. Sesudah diubah: sudo systemctl restart cctv-server
 # Database memakai akun sistem "cctv" (unix_socket): tidak ada sandi yang disimpan.
 DB_DSN='cctv@unix(/run/mysqld/mysqld.sock)/cctv'
 WEB_DIR=/opt/cctv/web
 DRIVE_CLIENT_FILE=/var/lib/cctv/client_secret.json
 DRIVE_TOKEN_FILE=/var/lib/cctv/token.json
-DRIVE_ROOT_NAME=CCTV
+DRIVE_ROOT_NAME=NETRA
 RETENTION_DAYS=30
 LIVE_PUBLISH_URL=rtsp://10.10.0.1:8554
 MEDIAMTX_API=http://127.0.0.1:9997

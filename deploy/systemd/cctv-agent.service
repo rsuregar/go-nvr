@@ -1,5 +1,5 @@
 [Unit]
-Description=Agen CCTV gedung
+Description=Agen NETRA gedung
 After=network-online.target
 Wants=network-online.target
 # Tanpa HDD agen tidak jalan, dan server melaporkan STB hilang.

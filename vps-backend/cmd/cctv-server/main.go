@@ -63,13 +63,18 @@ func serve(ctx context.Context, _ []string) error {
 	}
 	defer s.Close()
 	var dc *drive.Client
-	if cfg.DriveFakeURL != "" {
+	if cfg.DriveOff {
+		slog.Warn("Google Drive dimatikan (DRIVE_OFF=1): rekaman tidak disimpan; STB menahannya di disk sendiri")
+		dc = drive.Off()
+	} else if cfg.DriveFakeURL != "" {
 		slog.Warn("memakai Drive palsu", "url", cfg.DriveFakeURL)
 		dc = drivetest.Client(cfg.DriveFakeURL)
 	} else if dc, err = drive.NewClient(context.WithoutCancel(ctx), cfg.DriveClientFile, cfg.DriveTokenFile); err != nil {
 		return err
 	}
-	go runRetention(ctx, &retention.Job{Store: s, Drive: dc, Days: cfg.RetentionDays, Now: time.Now})
+	if !cfg.DriveOff { // tidak ada isi Drive yang perlu dihapus
+		go runRetention(ctx, &retention.Job{Store: s, Drive: dc, Days: cfg.RetentionDays, Now: time.Now})
+	}
 	if cfg.TelegramToken != "" {
 		if _, err := s.Alerts(ctx); err != nil {
 			return fmt.Errorf("tabel alerts tidak bisa dibaca (jalankan CREATE TABLE alerts di database/schema.sql): %w", err)
@@ -146,7 +151,7 @@ func alertTest(ctx context.Context, _ []string) error {
 	if cfg.TelegramToken == "" || cfg.TelegramChatID == "" {
 		return errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID belum diisi")
 	}
-	err := alert.Telegram(cfg.TelegramAPI, cfg.TelegramToken, cfg.TelegramChatID)(ctx, "Tes peringatan CCTV berhasil.")
+	err := alert.Telegram(cfg.TelegramAPI, cfg.TelegramToken, cfg.TelegramChatID)(ctx, "Tes peringatan NETRA berhasil.")
 	if err == nil {
 		fmt.Println("pesan terkirim")
 	}

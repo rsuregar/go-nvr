@@ -1,4 +1,4 @@
-# Panduan pasang CCTV
+# Panduan pasang NETRA
 
 Urutannya: periksa satu kamera, hitung ruang Drive, pasang VPS, lalu pasang gedung satu per satu.
 

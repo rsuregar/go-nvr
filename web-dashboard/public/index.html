@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CCTV</title>
+  <title>NETRA</title>
   <link rel="icon" href="favicon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -11,18 +11,18 @@
 
   <main id="login" class="flex min-h-screen flex-wrap" hidden>
     <section class="hidden flex-[1_1_520px] flex-col justify-between gap-8 bg-panel p-10 md:flex">
-      <strong class="flex items-center gap-2.5 text-xl"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+      <strong class="flex items-center gap-2.5 text-xl"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span><span>NETRA<span class="block text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Intelligent Vision System</span></span></strong>
       <div aria-hidden="true" class="grid max-w-[620px] grid-cols-[2fr_1fr] grid-rows-[150px_150px] gap-2.5">
         <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="row-span-2 size-full rounded-2xl"><rect width="160" height="90" fill="#8FA3B5"></rect><path d="M0 46H160V90H0Z" fill="#6E6A63"></path><path d="M58 46h44l34 44H24Z" fill="#54565A"></path><path d="M0 24h34v34H0zM126 24h34v34h-34z" fill="#B9A58A"></path><path d="M34 30h92v4H34zM43 34h2v22h-2zM59 34h2v22h-2zM75 34h2v22h-2zM91 34h2v22h-2zM107 34h2v22h-2z" fill="#3E4248"></path></svg>
         <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="size-full rounded-2xl"><rect width="160" height="90" fill="#C9C3B8"></rect><path d="M0 56H160V90H0Z" fill="#8B7F70"></path><path d="M8 10h52v40H8z" fill="#AFC3D1"></path><path d="M82 46h64v26H82z" fill="#6B5846"></path></svg>
         <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" class="size-full rounded-2xl"><rect width="160" height="90" fill="#B8B2A6"></rect><path d="M0 0L62 28V58L0 90Z" fill="#9C9588"></path><path d="M160 0L98 28V58L160 90Z" fill="#A8A194"></path><path d="M62 28h36v30H62z" fill="#6E7C88"></path><path d="M0 90L62 58h36l62 32Z" fill="#7A6E62"></path></svg>
       </div>
-      <span class="text-muted">Semua gedung sekolah dalam satu layar.</span>
+      <p><strong class="block text-lg">See to Protect.</strong><span class="text-muted">Melihat untuk menjaga, mengamati untuk melindungi.</span><span class="mt-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Al Akhyar Islamic School</span></p>
     </section>
 
     <section class="flex flex-[1_1_400px] items-center justify-center p-6 sm:p-10">
       <form id="login-form" class="flex w-full max-w-[360px] flex-col gap-4 text-sm">
-        <strong class="flex items-center gap-2.5 text-lg md:hidden"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+        <strong class="flex items-center gap-2.5 text-lg md:hidden"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>NETRA</strong>
         <div>
           <h1 class="text-[28px] font-bold">Masuk</h1>
           <p class="text-muted">Pakai akun yang dibuatkan admin.</p>
@@ -45,7 +45,7 @@
 
   <div id="app" hidden>
     <header class="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2 sm:px-5">
-      <strong class="flex items-center gap-2.5 text-lg"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>CCTV</strong>
+      <strong class="flex items-center gap-2.5 text-lg"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="10" r="6"></circle><circle cx="12" cy="10" r="2"></circle><path d="M8 21h8M12 16v5"></path></svg></span>NETRA</strong>
       <button id="menu" type="button" class="btn md:hidden" aria-controls="sidebar" aria-expanded="false">Kamera</button>
       <nav aria-label="Halaman" class="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:border-l sm:border-line sm:pl-4">
         <a href="#pantau" class="tab page-link">Pantau</a>
@@ -130,6 +130,7 @@
           <h1 id="title" class="rounded-lg bg-raised px-3 py-2 font-semibold">Pilih kamera</h1>
           <span id="clock" class="font-mono text-soft tabular-nums"></span>
         </div>
+        <p id="storage-off" role="status" class="panel border border-edge px-3 py-2 text-bad" hidden>Google Drive belum disambungkan, jadi rekaman belum tersimpan di server.</p>
         <div class="panel aspect-video max-h-[60vh] w-full shrink-0 overflow-hidden bg-black">
           <video id="video" class="size-full" playsinline controls preload="metadata"></video>
         </div>

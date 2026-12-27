@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Memasang atau memperbarui agen CCTV di STB (Armbian) atau mini PC di satu gedung.
+# Memasang atau memperbarui agen NETRA di STB (Armbian) atau mini PC di satu gedung.
 #
 #   sudo deploy/pasang-stb.sh /mnt/storage/cctv
 #

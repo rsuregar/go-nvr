@@ -98,6 +98,7 @@ async function start() {
     $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
     $('manage-link').hidden = !state.me.can_manage;
     $('users-link').hidden = !state.me.is_super_admin;
+    $('storage-off').hidden = !state.me.storage_off;
     await route();
   } catch (err) {
     if (!(err instanceof Unauthorized)) {
