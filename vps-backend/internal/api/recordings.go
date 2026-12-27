@@ -190,6 +190,7 @@ func WithWeb(api http.Handler, dir string) http.Handler {
 		h.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Cache-Control", "no-cache") // selalu ditanyakan ulang, supaya pembaruan langsung terpakai
 		files.ServeHTTP(w, r)
 	})
 }
