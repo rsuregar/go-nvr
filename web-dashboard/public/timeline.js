@@ -1,0 +1,46 @@
+// Perhitungan garis waktu, tanpa DOM supaya bisa dites.
+
+// Selisih zona waktu terhadap UTC (ms) pada saat tertentu.
+function offsetAt(ms, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(ms).map((p) => [p.type, p.value]),
+  );
+  const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return wall - Math.floor(ms / 1000) * 1000;
+}
+
+function midnight(year, month, day, timeZone) {
+  const wall = Date.UTC(year, month - 1, day);
+  const first = wall - offsetAt(wall, timeZone);
+  return new Date(wall - offsetAt(first, timeZone)); // koreksi kedua untuk hari pergantian jam
+}
+
+export function dayRange(dateStr, timeZone) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return { from: midnight(y, m, d, timeZone), to: midnight(y, m, d + 1, timeZone) };
+}
+
+const startOf = (s) => Date.parse(s.started_at);
+const endOf = (s) => startOf(s) + s.duration_ms;
+
+export function layout(segments, fromMs, toMs) {
+  const span = toMs - fromMs;
+  return segments.flatMap((s, index) => {
+    const a = Math.max(startOf(s), fromMs);
+    const b = Math.min(endOf(s), toMs);
+    return b > a ? [{ index, leftPct: ((a - fromMs) / span) * 100, widthPct: ((b - a) / span) * 100 }] : [];
+  });
+}
+
+export function segmentAt(segments, tMs) {
+  const index = segments.findIndex((s) => tMs >= startOf(s) && tMs < endOf(s));
+  return index < 0 ? null : { index, offsetSec: (tMs - startOf(segments[index])) / 1000 };
+}
+
+export function nextSegment(segments, tMs) {
+  const index = segments.findIndex((s) => startOf(s) > tMs);
+  return index < 0 ? null : index;
+}
