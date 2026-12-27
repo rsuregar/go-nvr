@@ -1,0 +1,21 @@
+[Unit]
+Description=MediaMTX untuk live CCTV
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+DynamicUser=true
+# Sama dengan rtspAddress di /etc/cctv/mediamtx.yml.
+Environment=CCTV_RTSP=10.10.0.1:8554
+EnvironmentFile=/etc/cctv/mediamtx.env
+ExecStart=/opt/cctv/mediamtx /etc/cctv/mediamtx.yml
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

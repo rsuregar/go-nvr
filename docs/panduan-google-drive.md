@@ -1,6 +1,6 @@
 # Panduan: menghubungkan Google Drive
 
-Hasil akhirnya dua berkas: `client_secret.json` (kunci aplikasi) dan `token.json` (izin akunmu). Waktu kira-kira 15 menit. Kerjakan di laptop yang punya browser, dengan akun Google pemilik Drive 5 TB.
+Hasil akhirnya dua berkas: `client_secret.json` (kunci aplikasi) dan `token.json` (izin akunmu). Waktu kira-kira 15 menit. Kerjakan di laptop yang punya browser, dengan akun Google pemilik ruang Drive (Workspace Edu 10-15 TB). Pakai satu akun khusus CCTV bila bisa: batas unggah 750 GB per hari berlaku per akun.
 
 **Jangan kirim isi kedua berkas itu lewat chat atau email.** Keduanya sudah dikecualikan dari git.
 
@@ -16,11 +16,13 @@ Nama menu di bawah mengikuti halaman bantuan Google per 27 Desember 2026. Google
 
 1. Buka **Google Auth Platform**, tekan **Get started**.
 2. **Branding:** isi nama aplikasi (misalnya `CCTV`) dan email bantuan.
-3. **Audience:** pilih **External**.
+3. **Audience:** akun Workspace pilih **Internal**; akun Gmail pribadi pilih **External**. (Internal hanya tersedia bila proyek dibuat di bawah organisasi sekolah.)
 4. Isi email kontak, setujui, simpan.
 5. Buka **Data Access**, tambahkan scope `https://www.googleapis.com/auth/drive.file`. Scope ini hanya memberi akses ke berkas yang dibuat aplikasi ini sendiri, dan Google menggolongkannya tidak sensitif.
 
-## 3. Publikasikan
+## 3. Publikasikan (hanya bila memilih External)
+
+Dengan **Internal**, lewati langkah ini. Bila admin Workspace membatasi aplikasi pihak ketiga, minta admin mengizinkan client ID aplikasi ini di **Admin console > Security > API controls**.
 
 Buka **Audience**, tekan **Publish app**, sampai statusnya **In production**.
 
@@ -74,9 +76,9 @@ Yang benar: baris terakhir `E2E LULUS`. Uji ini hanya menghapus folder `CCTV-e2e
 
 Bila langkah 6 dan 7 lulus, Tahap 1 lolos penuh.
 
-## 8. Pasang di VPS (nanti)
+## 8. Pasang di VPS
 
-Salin `client_secret.json` dan `token.json` ke VPS, izin `600`, milik pengguna yang menjalankan server. Folder tempat `token.json` berada harus bisa ditulis server, karena token diperbarui di sana. STB tidak pernah menerima kedua berkas ini.
+Salin `client_secret.json` dan `token.json` ke `/var/lib/cctv/` di VPS: lihat [panduan-pasang.md](panduan-pasang.md) langkah 3.4. STB tidak pernah menerima kedua berkas ini.
 
 ## Bila ada yang gagal
 

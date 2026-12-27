@@ -1,0 +1,22 @@
+[Unit]
+Description=Server CCTV
+After=network-online.target mariadb.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+User=cctv
+Group=cctv
+EnvironmentFile=/etc/cctv/server.env
+WorkingDirectory=/var/lib/cctv
+ExecStart=/opt/cctv/cctv-server serve
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/cctv
+
+[Install]
+WantedBy=multi-user.target

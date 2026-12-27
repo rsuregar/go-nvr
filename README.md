@@ -11,6 +11,10 @@ Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Taha
 | `database/` | Skema MariaDB |
 | `testkit/` | Database tes, kamera palsu, uji ujung ke ujung |
 
+## Memasang
+
+[Panduan pasang](docs/panduan-pasang.md): VPS, STB per gedung, kamera EZVIZ, aplikasi HP dan TV. Paket pasang dibuat dengan `deploy/bangun.sh`.
+
 ## Menjalankan tes
 
 Perlu Go 1.26, FFmpeg 5+, MediaMTX, MariaDB, Node, `jq`, `curl`, `htpasswd`.
@@ -22,6 +26,7 @@ Perlu Go 1.26, FFmpeg 5+, MediaMTX, MariaDB, Node, `jq`, `curl`, `htpasswd`.
 testkit/e2e.sh              # kamera H.264 + AAC, sekitar 4 menit
 testkit/e2e.sh h265 g711    # kamera H.265 + G.711
 testkit/e2e.sh --keep       # biarkan menyala untuk dicoba di browser
+testkit/uji-pasang.sh       # skrip pasang, dengan perintah sistem tiruan
 ```
 
 ## Menghubungkan Google Drive

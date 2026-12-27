@@ -1,0 +1,25 @@
+# /etc/wireguard/wg0.conf di VPS. Satu [Peer] per gedung. chmod 600.
+[Interface]
+Address = 10.10.0.1/24
+ListenPort = 51820
+PrivateKey = KUNCI_RAHASIA_VPS
+
+[Peer]
+# Gedung SMP-SMA
+PublicKey = KUNCI_PUBLIK_STB_SMP_SMA
+AllowedIPs = 10.10.0.11/32
+
+[Peer]
+# Gedung SD
+PublicKey = KUNCI_PUBLIK_STB_SD
+AllowedIPs = 10.10.0.12/32
+
+[Peer]
+# Gedung SD-Yayasan
+PublicKey = KUNCI_PUBLIK_STB_SD_YAYASAN
+AllowedIPs = 10.10.0.13/32
+
+[Peer]
+# Gedung TK
+PublicKey = KUNCI_PUBLIK_STB_TK
+AllowedIPs = 10.10.0.14/32

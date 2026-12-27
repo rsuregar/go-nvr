@@ -72,7 +72,8 @@ CCTV_RTSP="127.0.0.1:$rtsp" MTX_RTSPADDRESS="127.0.0.1:$rtsp" MTX_HLSADDRESS="12
   MTX_AUTHHTTPADDRESS="http://127.0.0.1:$api/api/live/mediamtx-auth" \
   mediamtx "$root/deploy/mediamtx.yml" >"$work/mediamtx.log" 2>&1 &
 pids+=("$!")
-CADDY_ADMIN=off CCTV_SITE="$base" CCTV_API="127.0.0.1:$api" CCTV_HLS="127.0.0.1:$hls" CCTV_WHEP="127.0.0.1:$whep" \
+# CCTV_E2E_SITE=:18443 membuat alamat lain (emulator Android: 10.0.2.2) ikut dilayani.
+CADDY_ADMIN=off CCTV_SITE="${CCTV_E2E_SITE:-$base}" CCTV_API="127.0.0.1:$api" CCTV_HLS="127.0.0.1:$hls" CCTV_WHEP="127.0.0.1:$whep" \
   XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy" \
   caddy run --config "$root/deploy/Caddyfile" --adapter caddyfile >"$work/caddy.log" 2>&1 &
 pids+=("$!")

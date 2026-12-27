@@ -1,0 +1,21 @@
+[Unit]
+Description=Agen CCTV gedung
+After=network-online.target
+Wants=network-online.target
+# Tanpa HDD agen tidak jalan, dan server melaporkan STB hilang.
+RequiresMountsFor=@DATA@
+
+[Service]
+User=cctv-agent
+Group=cctv-agent
+ExecStart=/opt/cctv/cctv-agent -config /etc/cctv-agent/config.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DATA@
+
+[Install]
+WantedBy=multi-user.target

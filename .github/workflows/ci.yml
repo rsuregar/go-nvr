@@ -14,9 +14,6 @@ jobs:
     name: Uji server, agen, web, dan ujung ke ujung
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      MEDIAMTX: v1.20.1
-      CADDY: v2.11.9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -29,20 +26,7 @@ jobs:
           cache: npm
           cache-dependency-path: web-dashboard/package-lock.json
 
-      - name: Pasang alat uji
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg mariadb-server mariadb-client jq apache2-utils
-          sudo systemctl disable --now mariadb
-          cd "$RUNNER_TEMP"
-          file="mediamtx_${MEDIAMTX}_linux_amd64.tar.gz"
-          base="https://github.com/bluenviron/mediamtx/releases/download/$MEDIAMTX"
-          curl -fsSLO "$base/$file"
-          curl -fsSLO "$base/checksums.sha256"
-          grep " $file\$" checksums.sha256 | sha256sum -c -
-          sudo tar -xzf "$file" -C /usr/local/bin mediamtx
-          GOBIN="$RUNNER_TEMP/bin" go install "github.com/caddyserver/caddy/v2/cmd/caddy@$CADDY"
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+      - uses: ./.github/actions/alat-uji
 
       - name: Web
         working-directory: web-dashboard
@@ -66,6 +50,9 @@ jobs:
           go vet ./...
           go test -race -count=1 ./...
 
+      - name: Skrip pasang
+        run: testkit/uji-pasang.sh
+
       - name: Ujung ke ujung (rekam, unggah, putar)
         run: |
           testkit/e2e.sh
@@ -84,18 +71,12 @@ jobs:
         with:
           go-version-file: vps-backend/go.mod
           cache-dependency-path: '**/go.sum'
-      - name: Bangun
-        env:
-          CGO_ENABLED: '0'
+      - name: Bangun paket pasang
         run: |
-          out="$PWD/dist"
-          (cd vps-backend && GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o "$out/cctv-server-linux-amd64" ./cmd/cctv-server)
-          for arch in amd64 arm64; do
-            (cd edge-stb-agent && GOOS=linux GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "$out/cctv-agent-linux-$arch" ./cmd/cctv-agent)
-          done
-          (cd dist && sha256sum cctv-* >SHA256SUMS)
+          deploy/bangun.sh
+          (cd dist && sha256sum cctv-rilis.tar.gz >SHA256SUMS && rm -rf cctv-rilis)
       - uses: actions/upload-artifact@v4
         with:
-          name: program-linux
+          name: paket-pasang
           path: dist/
           if-no-files-found: error

@@ -3,6 +3,7 @@ token.json
 client_secret*.json
 node_modules/
 /bin/
+/dist/
 .superpowers/
 .claude/
 .DS_Store

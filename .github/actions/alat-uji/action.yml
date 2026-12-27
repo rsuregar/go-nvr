@@ -1,0 +1,22 @@
+name: Alat uji
+description: FFmpeg, MariaDB, MediaMTX, dan Caddy untuk skrip di testkit/
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MEDIAMTX: v1.20.1
+        CADDY: v2.11.9
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ffmpeg mariadb-server mariadb-client jq apache2-utils
+        sudo systemctl disable --now mariadb
+        cd "$RUNNER_TEMP"
+        file="mediamtx_${MEDIAMTX}_linux_amd64.tar.gz"
+        base="https://github.com/bluenviron/mediamtx/releases/download/$MEDIAMTX"
+        curl -fsSLO "$base/$file"
+        curl -fsSLO "$base/checksums.sha256"
+        grep " $file\$" checksums.sha256 | sha256sum -c -
+        sudo tar -xzf "$file" -C /usr/local/bin mediamtx
+        GOBIN="$RUNNER_TEMP/bin" go install "github.com/caddyserver/caddy/v2/cmd/caddy@$CADDY"
+        echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"

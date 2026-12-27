@@ -1,0 +1,11 @@
+# /etc/wireguard/wg0.conf di STB gedung. Ganti Address sesuai gedung. chmod 600.
+[Interface]
+Address = 10.10.0.11/24
+PrivateKey = KUNCI_RAHASIA_STB
+
+[Peer]
+PublicKey = KUNCI_PUBLIK_VPS
+Endpoint = cctv.domain-anda.sch.id:51820
+AllowedIPs = 10.10.0.1/32
+# STB ada di belakang router: tetap kirim agar sambungan tidak ditutup.
+PersistentKeepalive = 25
