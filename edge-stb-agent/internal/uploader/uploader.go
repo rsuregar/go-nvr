@@ -2,6 +2,7 @@
 package uploader
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
@@ -22,6 +24,9 @@ type Uploader struct {
 	API       *server.Client
 	HTTP      *http.Client // tanpa kredensial apa pun
 	OutboxDir string
+
+	failures int
+	failedAt map[string]int // urutan gagal terakhir per segmen; 0 berarti belum pernah
 }
 
 // NewHTTPClient untuk mengirim isi file: tidak mengikuti redirect.
@@ -38,7 +43,8 @@ type item struct {
 	mp4, json string
 }
 
-// ScanOnce mengunggah isi outbox, yang tertua lebih dulu.
+// ScanOnce mengunggah isi outbox, yang tertua lebih dulu. Segmen yang pernah menghentikan putaran
+// diantrekan paling belakang, supaya satu segmen bermasalah tidak menahan yang lain selamanya.
 func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 	paths, err := filepath.Glob(filepath.Join(u.OutboxDir, "*.json"))
 	if err != nil {
@@ -50,7 +56,8 @@ func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 		it := item{json: p, mp4: strings.TrimSuffix(p, ".json") + ".mp4"}
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return 0, err
+			failed = append(failed, err)
+			continue
 		}
 		if err := json.Unmarshal(b, &it.meta); err != nil {
 			failed = append(failed, fmt.Errorf("%s: %w", filepath.Base(p), err))
@@ -58,18 +65,27 @@ func (u *Uploader) ScanOnce(ctx context.Context) (uploaded int, err error) {
 		}
 		items = append(items, it)
 	}
-	slices.SortStableFunc(items, func(a, b item) int { return a.meta.StartedAt.Compare(b.meta.StartedAt) })
+	slices.SortStableFunc(items, func(a, b item) int {
+		return cmp.Or(cmp.Compare(u.failedAt[a.meta.SegmentUID], u.failedAt[b.meta.SegmentUID]),
+			a.meta.StartedAt.Compare(b.meta.StartedAt))
+	})
 
 	for _, it := range items {
 		err := u.one(ctx, it)
 		switch {
 		case err == nil:
 			uploaded++
+			delete(u.failedAt, it.meta.SegmentUID)
 		case errors.Is(err, os.ErrNotExist): // video sudah dihapus, tinggal catatannya
 			os.Remove(it.json)
 		case perFile(err):
 			failed = append(failed, fmt.Errorf("%s: %w", it.meta.SegmentUID, err))
 		default: // server atau jaringan bermasalah: coba lagi nanti
+			if u.failedAt == nil {
+				u.failedAt = map[string]int{}
+			}
+			u.failures++
+			u.failedAt[it.meta.SegmentUID] = u.failures
 			return uploaded, errors.Join(append(failed, err)...)
 		}
 	}
@@ -86,8 +102,11 @@ func perFile(err error) bool {
 
 func (u *Uploader) one(ctx context.Context, it item) error {
 	file, err := os.Open(it.mp4)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", errFile, err)
 	}
 	defer file.Close()
 	reply, err := u.API.StartUpload(ctx, it.meta)
@@ -95,6 +114,10 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 		return err
 	}
 	if reply.Status != "ready" {
+		info, err := file.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() != it.meta.Size {
+			return fmt.Errorf("%w: isi video di disk tidak lagi sesuai catatan", errFile)
+		}
 		if err := u.put(ctx, reply.UploadURL, file, it.meta.Size); err != nil {
 			return err
 		}
@@ -110,7 +133,8 @@ func (u *Uploader) one(ctx context.Context, it item) error {
 }
 
 func (u *Uploader) put(ctx context.Context, url string, file io.Reader, size int64) error {
-	req, err := http.NewRequestWithContext(ctx, "PUT", url, io.NopCloser(file))
+	source := &watched{r: file}
+	req, err := http.NewRequestWithContext(ctx, "PUT", url, io.NopCloser(source))
 	if err != nil {
 		return fmt.Errorf("%w: alamat unggah tidak sah", errFile)
 	}
@@ -118,6 +142,9 @@ func (u *Uploader) put(ctx context.Context, url string, file io.Reader, size int
 	req.Header.Set("Content-Type", "video/mp4")
 	res, err := u.HTTP.Do(req)
 	if err != nil {
+		if source.broken.Load() {
+			return fmt.Errorf("%w: video tidak terbaca dari disk", errFile)
+		}
 		// Alamat unggah berisi rahasia sesi: jangan sampai masuk log.
 		return fmt.Errorf("unggah gagal: %w", errors.Unwrap(err))
 	}
@@ -131,4 +158,18 @@ func (u *Uploader) put(ctx context.Context, url string, file io.Reader, size int
 		return fmt.Errorf("unggah ditolak: %d", res.StatusCode)
 	}
 	return fmt.Errorf("%w: unggah dibalas %d", errFile, res.StatusCode)
+}
+
+// watched mencatat bila kegagalan datang dari membaca disk, bukan dari jaringan.
+type watched struct {
+	r      io.Reader
+	broken atomic.Bool
+}
+
+func (w *watched) Read(p []byte) (int, error) {
+	n, err := w.r.Read(p)
+	if err != nil && err != io.EOF {
+		w.broken.Store(true)
+	}
+	return n, err
 }

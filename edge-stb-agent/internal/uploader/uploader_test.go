@@ -3,6 +3,7 @@ package uploader
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
@@ -203,6 +205,59 @@ func TestOutageStopsRound(t *testing.T) {
 	e.scan(0, true)
 	if _, err := os.Stat(mp4); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTruncatedFileDoesNotBlock(t *testing.T) {
+	e := newEnv(t)
+	bad, _ := e.add("a", 0)
+	good, _ := e.add("b", 5)
+	if err := os.Truncate(bad, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.scan(1, true)
+	if !gone(good) || gone(bad) {
+		t.Fatal("yang sehat harus terkirim, yang rusak tetap disimpan")
+	}
+}
+
+func TestUnreadableMetaDoesNotBlock(t *testing.T) {
+	e := newEnv(t)
+	good, _ := e.add("b", 5)
+	if err := os.Mkdir(filepath.Join(e.OutboxDir, "a.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.scan(1, true)
+	if !gone(good) {
+		t.Fatal("tertahan catatan yang tak terbaca")
+	}
+}
+
+func TestReadErrorIsPerFile(t *testing.T) {
+	e := newEnv(t)
+	err := e.put(context.Background(), e.srv.URL+"/put/a", iotest.ErrReader(errors.New("sektor rusak")), 10)
+	if !errors.Is(err, errFile) {
+		t.Fatalf("galat baca harus hanya mengenai satu file: %v", err)
+	}
+}
+
+func TestFailingItemGoesLast(t *testing.T) {
+	e := newEnv(t)
+	a, _ := e.add("a", 0)
+	b, _ := e.add("b", 5)
+	c, _ := e.add("c", 10)
+	e.f.status["start:a"] = 502
+	e.f.status["start:c"] = 502
+	e.scan(0, true) // a gagal, putaran berhenti
+	e.scan(1, true) // b lebih dulu, lalu c gagal
+	if !gone(b) {
+		t.Fatal("b tertahan oleh a")
+	}
+	e.scan(0, true) // giliran a lagi
+	delete(e.f.status, "start:c")
+	e.scan(1, true) // c tidak boleh tertahan oleh a
+	if !gone(c) || gone(a) {
+		t.Fatal("c tertahan oleh a")
 	}
 }
 
