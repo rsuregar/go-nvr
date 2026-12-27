@@ -5,21 +5,28 @@ import (
 	"time"
 )
 
-func (s *Store) CreateSession(ctx context.Context, userID int64, hash [32]byte, kind string, now, expires time.Time) error {
+type Session struct {
+	ID         int64
+	Kind       string // web, mobile, atau tv
+	DeviceName string
+	LastUsedAt time.Time
+}
+
+func (s *Store) CreateSession(ctx context.Context, userID int64, hash [32]byte, kind, device string, now, expires time.Time) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (user_id, token_hash, kind, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
-		userID, hash[:], kind, now.UTC(), expires.UTC())
+		`INSERT INTO sessions (user_id, token_hash, kind, device_name, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		userID, hash[:], kind, device, now.UTC(), expires.UTC())
 	return err
 }
 
-// SessionUser mengembalikan pemilik sesi yang masih berlaku dan kapan sesi terakhir dipakai.
-func (s *Store) SessionUser(ctx context.Context, hash [32]byte, now time.Time) (u User, lastUsed time.Time, err error) {
+// SessionUser mengembalikan sesi yang masih berlaku beserta pemiliknya.
+func (s *Store) SessionUser(ctx context.Context, hash [32]byte, now time.Time) (u User, ses Session, err error) {
 	err = s.db.QueryRowContext(ctx,
-		`SELECT u.id, u.name, u.email, u.password_hash, u.is_super_admin, s.last_used_at
+		`SELECT u.id, u.name, u.email, u.password_hash, u.is_super_admin, s.id, s.kind, s.device_name, s.last_used_at
 		 FROM sessions s JOIN users u ON u.id = s.user_id
 		 WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL`, hash[:], now.UTC()).
-		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.IsSuperAdmin, &lastUsed)
-	return u, lastUsed, notFound(err)
+		Scan(&u.ID, &u.Name, &u.Email, &u.PasswordHash, &u.IsSuperAdmin, &ses.ID, &ses.Kind, &ses.DeviceName, &ses.LastUsedAt)
+	return u, ses, notFound(err)
 }
 
 func (s *Store) TouchSession(ctx context.Context, hash [32]byte, now, expires time.Time) error {

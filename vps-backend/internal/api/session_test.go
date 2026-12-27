@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 )
 
 func TestLogin(t *testing.T) {
@@ -15,7 +17,7 @@ func TestLogin(t *testing.T) {
 		t.Errorf("cookie: %+v", c)
 	}
 	e.want(e.do("GET", "/api/me", nil), 401, `{"error":"unauthenticated"}`)
-	e.want(e.do("GET", "/api/me", nil, cookie(c)), 200, `{"name":"Nama","email":"admin@contoh.id","is_super_admin":true}`)
+	e.want(e.do("GET", "/api/me", nil, cookie(c)), 200, `{"name":"Nama","email":"admin@contoh.id","is_super_admin":true,"can_manage":true}`)
 	e.want(e.do("GET", "/api/me", nil, header("Authorization", "Bearer "+c.Value)), 200, "")
 
 	e.want(e.login(adminEmail, "salah-sekali"), 401, `{"error":"invalid_login"}`)
@@ -28,12 +30,18 @@ func TestLogin(t *testing.T) {
 	e.want(e.do("GET", "/api/me", nil, cookie(c)), 401, "")
 }
 
-func TestOnlySuperAdminForNow(t *testing.T) {
+func TestLoginRemembersDevice(t *testing.T) {
 	e := newEnv(t)
 	e.addUser("biasa@contoh.id", false)
-	w := e.login("biasa@contoh.id", password)
+	w := e.login("biasa@contoh.id", password, header("User-Agent", "Peramban "+strings.Repeat("x", 300)))
 	e.want(w, 200, "")
-	e.want(e.do("GET", "/api/me", nil, cookie(w.Result().Cookies()[0])), 404, "")
+	c := w.Result().Cookies()[0]
+	e.want(e.do("GET", "/api/me", nil, cookie(c)), 200, `{"name":"Nama","email":"biasa@contoh.id","is_super_admin":false,"can_manage":false}`)
+	_, s, err := e.srv.Store.SessionUser(ctx, auth.HashToken(c.Value), e.now)
+	must(t, err)
+	if s.Kind != "web" || len(s.DeviceName) != 120 || !strings.HasPrefix(s.DeviceName, "Peramban x") {
+		t.Errorf("sesi: %+v", s)
+	}
 }
 
 func TestLoginRejectsHugeBody(t *testing.T) {

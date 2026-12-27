@@ -130,8 +130,17 @@ func TestListRecordings(t *testing.T) {
 
 func TestBrowseHasNoSecrets(t *testing.T) {
 	e := newEdgeEnv(t)
-	c := cookie(e.session())
 	e.upload(e.segment("a", "video"))
+	// Penonton biasa di kedua gedung: tidak boleh menerima URL, kode, atau apa pun tentang Drive.
+	e.addUser("lihat@contoh.id", false)
+	u, err := e.srv.Store.UserByEmail(ctx, "lihat@contoh.id")
+	must(t, err)
+	for _, cam := range []int64{e.cam, e.otherCam} {
+		v, err := e.srv.Store.CameraByID(ctx, cam)
+		must(t, err)
+		must(t, e.srv.Store.SetWorkspacePermission(ctx, u.ID, v.WorkspaceID, "viewer", false))
+	}
+	c := cookie(e.login("lihat@contoh.id", password).Result().Cookies()[0])
 	w := e.do("GET", "/api/workspaces", nil, c)
 	var ws []struct {
 		ID                   int64
@@ -142,7 +151,7 @@ func TestBrowseHasNoSecrets(t *testing.T) {
 		t.Fatalf("%+v", ws)
 	}
 	cams := e.do("GET", fmt.Sprintf("/api/workspaces/%d/cameras", ws[0].ID), nil, c)
-	e.want(cams, 200, fmt.Sprintf(`[{"id":%d,"code":"gerbang","name":"GERBANG","is_active":true}]`, e.cam))
+	e.want(cams, 200, fmt.Sprintf(`[{"id":%d,"code":"gerbang","name":"GERBANG","is_active":true,"can_download":false}]`, e.cam))
 	recs := e.do("GET", fmt.Sprintf("/api/cameras/%d/recordings?from=2026-12-27T00:00:00Z&to=2026-12-28T00:00:00Z", e.cam), nil, c)
 	all := strings.ToLower(w.Body.String() + cams.Body.String() + recs.Body.String())
 	for _, secret := range []string{"rtsp", "kode", "drive", "file-", "md5"} {

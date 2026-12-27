@@ -8,21 +8,32 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rsuregar/go-nvr/vps-backend/internal/access"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/auth"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
 
 const (
 	sessionCookie = "nvr_session"
-	webSession    = 7 * 24 * time.Hour
 	touchEvery    = time.Hour
+	maxDeviceName = 120
 	// hash tiruan (cost 12) agar email yang tidak dikenal memakan waktu yang sama
 	dummyHash = "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW"
 )
 
-type userKey struct{}
+// sessionLife adalah masa berlaku sejak sesi terakhir dipakai (PRD 6.1).
+var sessionLife = map[string]time.Duration{"web": 7 * 24 * time.Hour, "mobile": 90 * 24 * time.Hour, "tv": 90 * 24 * time.Hour}
 
-func currentUser(r *http.Request) store.User { return r.Context().Value(userKey{}).(store.User) }
+// caller adalah siapa yang meminta, dimuat ulang pada setiap permintaan agar pencabutan izin langsung berlaku.
+type caller struct {
+	user    store.User
+	session store.Session
+	grants  access.Grants
+}
+
+type callerKey struct{}
+
+func current(r *http.Request) caller { return r.Context().Value(callerKey{}).(caller) }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Email, Password string }
@@ -54,13 +65,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	token, hash := auth.NewToken()
-	now := s.Now()
-	if err := s.Store.CreateSession(r.Context(), u.ID, hash, "web", now, now.Add(webSession)); err != nil {
+	now, life := s.Now(), sessionLife["web"]
+	grants, err := s.grants(r.Context(), u, "web")
+	if err == nil {
+		err = s.Store.CreateSession(r.Context(), u.ID, hash, "web", clip(r.UserAgent(), maxDeviceName), now, now.Add(life))
+	}
+	if err != nil {
 		failErr(w, r, err)
 		return
 	}
-	s.setCookie(w, token, int(webSession.Seconds()))
-	writeJSON(w, http.StatusOK, meJSON(u))
+	s.setCookie(w, token, int(life.Seconds()))
+	writeJSON(w, http.StatusOK, meJSON(u, grants))
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -75,18 +90,26 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, meJSON(currentUser(r)))
+	c := current(r)
+	writeJSON(w, http.StatusOK, meJSON(c.user, c.grants))
 }
 
-func meJSON(u store.User) any {
+func meJSON(u store.User, g access.Grants) any {
 	return struct {
 		Name         string `json:"name"`
 		Email        string `json:"email"`
 		IsSuperAdmin bool   `json:"is_super_admin"`
-	}{u.Name, u.Email, u.IsSuperAdmin}
+		CanManage    bool   `json:"can_manage"`
+	}{u.Name, u.Email, u.IsSuperAdmin, g.Admin()}
 }
 
-// requireUser hanya meloloskan Super Admin sampai izin per gedung dibuat di Tahap 3.
+func (s *Server) grants(ctx context.Context, u store.User, kind string) (access.Grants, error) {
+	g, err := s.Store.Grants(ctx, u.ID)
+	g.Super, g.ReadOnly = u.IsSuperAdmin, kind == "tv"
+	return g, err
+}
+
+// requireUser meloloskan user aktif; boleh atau tidaknya diputuskan tiap handler.
 func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := requestToken(r)
@@ -95,7 +118,7 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		hash, now := auth.HashToken(token), s.Now()
-		u, lastUsed, err := s.Store.SessionUser(r.Context(), hash, now)
+		u, session, err := s.Store.SessionUser(r.Context(), hash, now)
 		if errors.Is(err, store.ErrNotFound) {
 			fail(w, http.StatusUnauthorized, "unauthenticated")
 			return
@@ -104,20 +127,22 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 			failErr(w, r, err)
 			return
 		}
-		if now.Sub(lastUsed) >= touchEvery {
-			if err := s.Store.TouchSession(r.Context(), hash, now, now.Add(webSession)); err != nil {
+		if now.Sub(session.LastUsedAt) >= touchEvery {
+			life := sessionLife[session.Kind]
+			if err := s.Store.TouchSession(r.Context(), hash, now, now.Add(life)); err != nil {
 				failErr(w, r, err)
 				return
 			}
 			if _, err := r.Cookie(sessionCookie); err == nil {
-				s.setCookie(w, token, int(webSession.Seconds()))
+				s.setCookie(w, token, int(life.Seconds()))
 			}
 		}
-		if !u.IsSuperAdmin {
-			fail(w, http.StatusNotFound, "not_found")
+		grants, err := s.grants(r.Context(), u, session.Kind)
+		if err != nil {
+			failErr(w, r, err)
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
+		next(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, caller{u, session, grants})))
 	}
 }
 

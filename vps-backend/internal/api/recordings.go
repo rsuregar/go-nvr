@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -34,38 +35,74 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type item struct {
-		ID       int64  `json:"id"`
-		Slug     string `json:"slug"`
-		Name     string `json:"name"`
-		Timezone string `json:"timezone"`
+		ID        int64  `json:"id"`
+		Slug      string `json:"slug"`
+		Name      string `json:"name"`
+		Timezone  string `json:"timezone"`
+		CanManage bool   `json:"can_manage"`
 	}
-	out := make([]item, len(list))
-	for i, v := range list {
-		out[i] = item(v)
+	g := current(r).grants
+	out := []item{}
+	for _, v := range list {
+		if g.Sees(v.ID) {
+			out = append(out, item{v.ID, v.Slug, v.Name, v.Timezone, g.Manage(v.ID)})
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
+// seenWorkspace memuat gedung di URL. Gedung yang tidak boleh dilihat dibalas seperti tidak ada.
+func (s *Server) seenWorkspace(r *http.Request) (store.Workspace, error) {
 	id, err := pathID(r)
+	if err != nil {
+		return store.Workspace{}, err
+	}
+	if !current(r).grants.Sees(id) {
+		return store.Workspace{}, store.ErrNotFound
+	}
+	return s.Store.WorkspaceByID(r.Context(), id)
+}
+
+// viewableCamera: kamera tanpa izin dibalas seperti tidak ada (404, bukan 403).
+func (s *Server) viewableCamera(r *http.Request, id int64) (store.Camera, error) {
+	cam, err := s.Store.CameraByID(r.Context(), id)
+	if err == nil && !current(r).grants.View(cam.WorkspaceID, cam.ID) {
+		return store.Camera{}, store.ErrNotFound
+	}
+	return cam, err
+}
+
+func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
+	ws, err := s.seenWorkspace(r)
 	if err != nil {
 		failErr(w, r, err)
 		return
 	}
-	list, err := s.Store.CamerasByWorkspace(r.Context(), id)
+	list, err := s.Store.CamerasByWorkspace(r.Context(), ws.ID)
 	if err != nil {
 		failErr(w, r, err)
 		return
 	}
 	type item struct {
-		ID       int64  `json:"id"`
-		Code     string `json:"code"`
-		Name     string `json:"name"`
-		IsActive bool   `json:"is_active"`
+		ID          int64  `json:"id"`
+		Code        string `json:"code"`
+		Name        string `json:"name"`
+		IsActive    bool   `json:"is_active"`
+		CanDownload bool   `json:"can_download"`
+		RTSPURL     string `json:"rtsp_url,omitempty"` // hanya untuk pengelola
+		RTSPSubURL  string `json:"rtsp_sub_url,omitempty"`
 	}
-	out := make([]item, len(list))
-	for i, v := range list {
-		out[i] = item{v.ID, v.Code, v.Name, v.IsActive}
+	g := current(r).grants
+	out := []item{}
+	for _, v := range list {
+		if !g.View(ws.ID, v.ID) {
+			continue
+		}
+		it := item{ID: v.ID, Code: v.Code, Name: v.Name, IsActive: v.IsActive, CanDownload: g.Download(ws.ID, v.ID)}
+		if g.Manage(ws.ID) {
+			it.RTSPURL, it.RTSPSubURL = v.RTSPURL, v.RTSPSubURL
+		}
+		out = append(out, it)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -73,7 +110,7 @@ func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
 func (s *Server) recordings(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err == nil {
-		_, err = s.Store.CameraByID(r.Context(), id)
+		_, err = s.viewableCamera(r, id)
 	}
 	if err != nil {
 		failErr(w, r, err)
@@ -105,25 +142,64 @@ func (s *Server) recordings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// stream meneruskan video dari Drive. Token dan ID file Drive tidak pernah sampai ke penonton.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+// viewableRecording memuat rekaman siap dari kamera yang boleh dilihat.
+func (s *Server) viewableRecording(r *http.Request) (store.Recording, store.Camera, error) {
 	id, err := pathID(r)
 	if err != nil {
-		failErr(w, r, err)
-		return
+		return store.Recording{}, store.Camera{}, err
 	}
 	rec, err := s.Store.RecordingByID(r.Context(), id)
 	if err == nil && rec.Status != store.StatusReady {
 		err = store.ErrNotFound
 	}
 	if err != nil {
+		return rec, store.Camera{}, err
+	}
+	cam, err := s.viewableCamera(r, rec.CameraID)
+	return rec, cam, err
+}
+
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+	rec, _, err := s.viewableRecording(r)
+	if err != nil {
 		failErr(w, r, err)
 		return
 	}
+	s.send(w, r, rec, "")
+}
+
+func (s *Server) download(w http.ResponseWriter, r *http.Request) {
+	rec, cam, err := s.viewableRecording(r)
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	if !current(r).grants.Download(cam.WorkspaceID, cam.ID) {
+		fail(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	ws, err := s.Store.WorkspaceByID(r.Context(), cam.WorkspaceID)
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	zone, err := time.LoadLocation(ws.Timezone)
+	if err != nil {
+		zone = time.UTC
+	}
+	// Kode kamera hanya a-z 0-9 -, jadi aman di dalam header.
+	s.send(w, r, rec, fmt.Sprintf("%s-%s.mp4", cam.Code, rec.StartedAt.In(zone).Format("20060102-150405")))
+}
+
+// send meneruskan video dari Drive. Token dan ID file Drive tidak pernah sampai ke penonton.
+func (s *Server) send(w http.ResponseWriter, r *http.Request, rec store.Recording, filename string) {
 	setHeaders := func() {
 		w.Header().Set("Content-Type", "video/mp4")
 		w.Header().Set("Accept-Ranges", "bytes")
 		w.Header().Set("Cache-Control", "no-store")
+		if filename != "" {
+			w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
+		}
 	}
 	if r.Method == http.MethodHead {
 		setHeaders()

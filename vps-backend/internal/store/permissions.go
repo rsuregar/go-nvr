@@ -61,3 +61,12 @@ func (s *Store) SetCameraPermission(ctx context.Context, userID, cameraID int64,
 		userID, cameraID, download)
 	return err
 }
+
+// DeleteWorkspacePermission mengembalikan ErrNotFound bila izinnya memang tidak ada.
+func (s *Store) DeleteWorkspacePermission(ctx context.Context, userID, workspaceID int64) error {
+	return s.deleteOne(ctx, `DELETE FROM workspace_permissions WHERE user_id = ? AND workspace_id = ?`, userID, workspaceID)
+}
+
+func (s *Store) DeleteCameraPermission(ctx context.Context, userID, cameraID int64) error {
+	return s.deleteOne(ctx, `DELETE FROM camera_permissions WHERE user_id = ? AND camera_id = ?`, userID, cameraID)
+}

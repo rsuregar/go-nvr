@@ -37,6 +37,10 @@ func (s *Store) WorkspaceByEdgeKey(ctx context.Context, hash [32]byte) (Workspac
 	return scanWorkspace(s.db.QueryRowContext(ctx, workspaceCols+`WHERE edge_key_hash = ?`, hash[:]))
 }
 
+func (s *Store) WorkspaceByID(ctx context.Context, id int64) (Workspace, error) {
+	return scanWorkspace(s.db.QueryRowContext(ctx, workspaceCols+`WHERE id = ?`, id))
+}
+
 func (s *Store) Workspaces(ctx context.Context) ([]Workspace, error) {
 	rows, err := s.db.QueryContext(ctx, workspaceCols+`ORDER BY name, id`)
 	return collect(rows, err, scanWorkspace)

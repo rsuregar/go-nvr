@@ -2,6 +2,8 @@
 package store
 
 import (
+	"cmp"
+	"context"
 	"database/sql"
 	"errors"
 	"time"
@@ -47,6 +49,18 @@ func notFound(err error) error {
 		return ErrNotFound
 	}
 	return err
+}
+
+// deleteOne menjalankan penghapusan yang harus mengenai sesuatu.
+func (s *Store) deleteOne(ctx context.Context, query string, args ...any) error {
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, ErrNotFound)
+	}
+	return nil
 }
 
 type scanner interface{ Scan(dest ...any) error }

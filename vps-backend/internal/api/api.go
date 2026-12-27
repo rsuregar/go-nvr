@@ -42,12 +42,18 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras))
 	mux.HandleFunc("GET /api/cameras/{id}/recordings", s.requireUser(s.recordings))
 	mux.HandleFunc("GET /api/recordings/{id}/stream", s.requireUser(s.stream))
+	mux.HandleFunc("GET /api/recordings/{id}/download", s.requireUser(s.download))
 
 	mux.HandleFunc("GET /api/edge/config", s.requireEdge(s.edgeConfig))
 	mux.HandleFunc("POST /api/edge/uploads", s.requireEdge(s.edgeUpload))
 	mux.HandleFunc("POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat))
 	mux.HandleFunc("POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete))
-	return mux
+	// Menolak permintaan pengubah dari situs lain. Klien tanpa peramban (STB, aplikasi) tidak terpengaruh.
+	csrf := http.NewCrossOriginProtection()
+	csrf.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fail(w, http.StatusForbidden, "cross_origin")
+	}))
+	return csrf.Handler(mux)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
