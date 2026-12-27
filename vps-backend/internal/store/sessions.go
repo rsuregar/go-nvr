@@ -39,3 +39,24 @@ func (s *Store) DeleteSession(ctx context.Context, hash [32]byte) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, hash[:])
 	return err
 }
+
+// Sessions adalah perangkat seorang user yang sesinya masih berlaku.
+func (s *Store) Sessions(ctx context.Context, userID int64, now time.Time) ([]Session, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, kind, device_name, last_used_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY id`,
+		userID, now.UTC())
+	return collect(rows, err, func(r scanner) (v Session, err error) {
+		return v, r.Scan(&v.ID, &v.Kind, &v.DeviceName, &v.LastUsedAt)
+	})
+}
+
+// DeleteUserSession hanya mengenai sesi milik user itu.
+func (s *Store) DeleteUserSession(ctx context.Context, userID, sessionID int64) error {
+	return s.deleteOne(ctx, `DELETE FROM sessions WHERE id = ? AND user_id = ?`, sessionID, userID)
+}
+
+// DeleteUserSessions memutus semua perangkat user, kecuali sesi keep (0 berarti tidak ada).
+func (s *Store) DeleteUserSessions(ctx context.Context, userID, keep int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id <> ?`, userID, keep)
+	return err
+}
