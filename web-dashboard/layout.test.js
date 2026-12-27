@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, savedSize, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding, tileKey } from './public/layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, savedSize, IDLE_CHOICES, idleMinutes, isIdle, failureText, inScope, scopeChoices, tileKey } from './public/layout.js';
 
 test('susunan 1 sampai 16, mendatar dan tegak', () => {
   assert.deepEqual(SIZES, [1, 2, 4, 6, 9, 12, 16]);
@@ -71,11 +71,26 @@ test('pesan gagal tidak menyalahkan browser; petunjuk mengikuti keadaan kamera',
   assert.match(failureText({ recording: true }, true), /susunan yang lebih kecil/);
 });
 
-test('Pantau bisa dibatasi ke satu gedung', () => {
-  const cameras = [{ id: 1, workspace: { id: 7 } }, { id: 2, workspace: { id: 8 } }, { id: 3, workspace: { id: 7 } }];
-  assert.deepEqual(byBuilding(cameras, 7).map((c) => c.id), [1, 3]);
-  assert.deepEqual(byBuilding(cameras, 0).map((c) => c.id), [1, 2, 3]);
-  assert.deepEqual(byBuilding(cameras, 99).map((c) => c.id), [1, 2, 3], 'gedung yang hilang berarti semua');
+const cameras = [
+  { id: 1, workspace: { id: 7, name: 'SD' } }, { id: 2, workspace: { id: 8, name: 'TK' } }, { id: 3, workspace: { id: 7, name: 'SD' } },
+];
+const groups = [{ id: 5, name: 'Parkir', camera_ids: [3, 2] }, { id: 6, name: 'Kosong', camera_ids: [] }];
+
+test('Pantau bisa dibatasi ke satu gedung atau satu kelompok', () => {
+  const ids = (scope) => inScope(cameras, groups, scope).map((c) => c.id);
+  assert.deepEqual(ids('w:7'), [1, 3]);
+  assert.deepEqual(ids('g:5'), [2, 3], 'kelompok lintas gedung, urutan daftar kamera');
+  assert.deepEqual(ids(''), [1, 2, 3]);
+  assert.deepEqual(ids('w:99'), [1, 2, 3], 'gedung yang hilang berarti semua');
+  assert.deepEqual(ids('g:6'), [1, 2, 3], 'kelompok tanpa kamera berarti semua');
+  assert.deepEqual(ids('g:99'), [1, 2, 3], 'kelompok yang hilang berarti semua');
+});
+
+test('pilihan cakupan: gedung lalu kelompok yang ada isinya', () => {
+  assert.deepEqual(scopeChoices(cameras, groups), [['', 'Semua'], ['w:7', 'SD'], ['w:8', 'TK'], ['g:5', 'Parkir']]);
+  assert.deepEqual(scopeChoices(cameras.slice(0, 1), []), [], 'satu gedung tanpa kelompok: tidak perlu pilihan');
+  assert.deepEqual(scopeChoices(cameras.slice(0, 1), [{ id: 5, name: 'Parkir', camera_ids: [1] }]),
+    [['', 'Semua'], ['w:7', 'SD'], ['g:5', 'Parkir']]);
 });
 
 test('susunan tersimpan yang tidak dikenal kembali ke bawaan halaman itu', () => {

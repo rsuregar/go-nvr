@@ -27,6 +27,8 @@ const MESSAGES = {
   invalid_timezone: 'Zona waktu tidak dikenal. Contoh: Asia/Jakarta.',
   slug_taken: 'Slug itu sudah dipakai.',
   has_cameras: 'Gedung masih punya kamera. Hapus kameranya dulu.',
+  invalid_camera: 'Salah satu kamera sudah tidak ada. Muat ulang halaman.',
+  name_taken: 'Nama kelompok itu sudah dipakai.',
   invalid_code: 'Kode kamera hanya huruf kecil, angka, dan tanda hubung.',
   invalid_rtsp_url: 'URL kamera harus diawali rtsp:// dan tanpa spasi.',
   code_taken: 'Kode kamera itu sudah dipakai di gedung ini.',
@@ -88,8 +90,47 @@ export function showDialog(title, ...content) {
   return dialog;
 }
 
+// checkList: banyak pilihan, dikelompokkan, dengan saringan. Dipakai memilih kamera dari semua gedung.
+function checkList({ name, label, sections, value = [] }) {
+  const box = element('fieldset', 'mt-1 flex flex-col gap-1.5');
+  box.append(element('legend', 'mb-1.5 font-semibold', label));
+  const search = element('input', 'field h-9 rounded-lg');
+  search.type = 'search';
+  search.placeholder = 'Saring, misalnya parkir';
+  search.setAttribute('aria-label', `Saring ${label}`);
+  search.addEventListener('keydown', (e) => e.key === 'Enter' && e.preventDefault()); // Enter tidak menyimpan
+  const list = element('div', 'flex max-h-[40dvh] flex-col overflow-auto rounded-lg bg-night p-2');
+  const chosen = new Set(value);
+  for (const [title, options] of sections) {
+    const section = element('div', 'flex flex-col');
+    section.append(element('p', 'px-1 py-1 text-xs text-muted', title));
+    for (const [id, text] of options) {
+      const row = element('label', 'flex min-h-8 items-center gap-2.5 px-1');
+      const input = element('input', 'size-[18px] accent-accent');
+      input.type = 'checkbox';
+      input.name = name;
+      input.value = id;
+      input.checked = chosen.has(id);
+      row.dataset.text = `${title} ${text}`.toLowerCase();
+      row.append(input, text);
+      section.append(row);
+    }
+    list.append(section);
+  }
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    for (const section of list.children) {
+      for (const row of section.querySelectorAll('label')) row.hidden = !row.dataset.text.includes(query);
+      section.hidden = ![...section.querySelectorAll('label')].some((row) => !row.hidden);
+    }
+  });
+  box.append(search, list);
+  return box;
+}
+
 // formDialog menampilkan form; dialog baru tertutup bila submit berhasil.
 // fields: [{name, label, type, value, options, required, hint, step, advanced}]
+// type 'checks': {sections: [[judul, [[nomor, teks]]]], value: [nomor]} menghasilkan daftar nomor.
 // advanced: disimpan di bagian "Pengaturan lanjutan" yang tertutup saat membuat baru.
 export function formDialog(title, fields, submit, { onInput, action = 'Simpan', note, openAdvanced = false } = {}) {
   const dialog = element('dialog', 'dialog');
@@ -99,6 +140,10 @@ export function formDialog(title, fields, submit, { onInput, action = 'Simpan', 
   advanced.open = openAdvanced;
   advanced.append(element('summary', 'py-1 text-muted', 'Pengaturan lanjutan'));
   for (const field of fields) {
+    if (field.type === 'checks') {
+      form.append(checkList(field));
+      continue;
+    }
     const checkbox = field.type === 'checkbox';
     const label = element('label', checkbox ? 'flex min-h-8 items-center gap-2.5' : 'mt-1 flex flex-col gap-1.5 font-semibold');
     let input;
@@ -133,6 +178,10 @@ export function formDialog(title, fields, submit, { onInput, action = 'Simpan', 
     e.preventDefault();
     const values = {};
     for (const field of fields) {
+      if (field.type === 'checks') {
+        values[field.name] = [...form.querySelectorAll(`input[name="${field.name}"]:checked`)].map((i) => Number(i.value));
+        continue;
+      }
       // namedItem: elements['length'] adalah jumlah kolom, bukan kolom bernama length.
       const input = form.elements.namedItem(field.name);
       values[field.name] = field.type === 'checkbox' ? input.checked : input.value;

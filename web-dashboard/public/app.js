@@ -150,7 +150,7 @@ async function start() {
     $('account-email').textContent = state.me.email;
     $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
     $('manage-link').hidden = !state.me.can_manage;
-    $('users-link').hidden = !state.me.is_super_admin;
+    $('users-link').hidden = $('groups-link').hidden = !state.me.is_super_admin;
     $('storage-off').hidden = !state.me.storage_off;
     await route();
   } catch (err) {
@@ -165,11 +165,12 @@ async function start() {
 // ---- halaman ----
 
 const WATCH = ['pantau', 'multi', 'rekaman'];
-const MANAGE = ['kelola', 'bagikan', 'akun'];
+const MANAGE = ['kelola', 'kelompok', 'bagikan', 'akun'];
+const ROOT_ONLY = ['kelompok', 'akun'];
 
 function currentPage() {
   const page = location.hash.slice(1);
-  if (page === 'akun' && !state.me.is_super_admin) return state.me.can_manage ? 'kelola' : 'pantau';
+  if (ROOT_ONLY.includes(page) && !state.me.is_super_admin) return state.me.can_manage ? 'kelola' : 'pantau';
   if (MANAGE.includes(page)) return state.me.can_manage ? page : 'pantau';
   return WATCH.includes(page) || page === 'perangkat' ? page : 'pantau';
 }
@@ -209,10 +210,10 @@ window.addEventListener('hashchange', () => {
 // ---- daftar kamera ----
 
 async function loadTree() {
-  const workspaces = await api('/api/workspaces');
+  const [workspaces, groups] = await Promise.all([api('/api/workspaces'), api('/api/groups')]);
   const lists = await Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`)));
   const cameras = workspaces.flatMap((workspace, i) => lists[i].map((cam) => ({ ...cam, workspace })));
-  setCameras(cameras);
+  setCameras(cameras, groups);
   renderTree(workspaces, lists);
   refreshChosen(cameras);
   if (!$('page-rekaman').hidden) markSelected(state.camera?.id ?? null);

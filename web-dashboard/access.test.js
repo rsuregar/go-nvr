@@ -41,3 +41,22 @@ test('peran seorang user', () => {
   assert.equal(roleText({ id: 3 }, permissions, names), 'Penonton');
   assert.equal(roleText({ id: 4 }, permissions, names), 'Belum punya akses');
 });
+
+const groups = [{ id: 5, name: 'Parkir', camera_ids: [10, 20] }];
+const withGroup = [...permissions, { user_id: 4, workspace_id: 0, group_id: 5, role: 'viewer', can_download: false },
+  { user_id: 2, workspace_id: 0, group_id: 5, role: 'viewer', can_download: false }];
+
+test('kelompok bisa dibagikan, dan yang lewat kelompok ikut terlihat di kameranya', () => {
+  assert.deepEqual(shareTargets(workspaces, cameras, withGroup, undefined, groups).map((t) => t.key),
+    ['g:5', 'w:1', 'w:2', 'c:10']);
+  assert.equal(shareTargets(workspaces, cameras, withGroup, undefined, groups)[0].name, 'Kelompok Parkir');
+  assert.deepEqual(shareRows('g:5', workspaces, cameras, withGroup, groups).map((r) => [r.user_id, r.origin]),
+    [[4, 'kelompok'], [2, 'kelompok']]);
+  assert.deepEqual(shareRows('c:20', workspaces, cameras, withGroup, groups).map((r) => [r.user_id, r.origin, r.via]),
+    [[4, 'warisan', 'Parkir'], [2, 'warisan', 'Parkir']]);
+  // Yang sudah punya izin kamera atau gedung tidak didaftar dua kali.
+  assert.deepEqual(shareRows('c:10', workspaces, cameras, withGroup, groups).map((r) => r.user_id), [3, 2, 1, 4]);
+  // Izin kelompok tidak muncul di daftar gedung.
+  assert.deepEqual(shareRows('w:1', workspaces, cameras, withGroup, groups).map((r) => r.user_id), [1, 2]);
+  assert.equal(roleText({ id: 4 }, withGroup, new Map()), 'Penonton');
+});

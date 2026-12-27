@@ -47,9 +47,21 @@ export function failureText(camera, canShrink) {
 }
 
 // 80-100 kamera terlalu banyak untuk satu daftar berhalaman (PRD 8.1: pilih gedung, pilih susunan).
-export function byBuilding(cameras, building) {
-  const list = cameras.filter((c) => c.workspace.id === building);
+// Cakupan: "w:<id gedung>", "g:<id kelompok>", atau '' untuk semua. Yang hilang atau kosong berarti semua.
+export function inScope(cameras, groups, scope) {
+  const [kind, text] = scope.split(':');
+  const id = Number(text);
+  const members = kind === 'g' && new Set(groups.find((g) => g.id === id)?.camera_ids);
+  const list = cameras.filter((c) => (members ? members.has(c.id) : c.workspace.id === id));
   return list.length ? list : cameras;
+}
+
+export function scopeChoices(cameras, groups) {
+  const buildings = [...new Map(cameras.map((c) => [c.workspace.id, c.workspace.name]))];
+  const active = new Set(cameras.map((c) => c.id));
+  const used = groups.filter((g) => g.camera_ids.some((id) => active.has(id)));
+  if (buildings.length < 2 && !used.length) return [];
+  return [['', 'Semua'], ...buildings.map(([id, name]) => [`w:${id}`, name]), ...used.map((g) => [`g:${g.id}`, g.name])];
 }
 
 // Kotak video dipakai ulang selama isinya sama: judul, alamat siaran, dan tombol simpan gambar

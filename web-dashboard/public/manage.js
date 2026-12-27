@@ -1,4 +1,4 @@
-// Halaman Kelola: gedung dan kamera, bagikan akses, akun user.
+// Halaman Kelola: gedung dan kamera, kelompok, bagikan akses, akun user.
 import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unauthorized } from './ui.js';
 import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
@@ -6,6 +6,7 @@ import { shareTargets, shareRows, roleText } from './access.js';
 
 const SECTIONS = {
   kelola: { title: 'Gedung & kamera', add: '+ Gedung baru' },
+  kelompok: { title: 'Kelompok kamera', add: '+ Kelompok baru' },
   bagikan: { title: 'Bagikan akses', add: '+ Beri akses' },
   akun: { title: 'Akun user', add: '+ Akun baru' },
 };
@@ -14,7 +15,7 @@ let me;
 let section = 'kelola';
 let building = null; // id gedung yang sedang dibuka
 let target = null; // sasaran yang sedang dilihat di Bagikan akses
-let data = { workspaces: [], cameras: [], permissions: [], users: [] };
+let data = { workspaces: [], cameras: [], groups: [], permissions: [], users: [] };
 let request = 0; // untuk mengabaikan muatan lama
 
 // Muatan yang belum selesai tidak boleh menggambar di atas halaman lain (Perangkat memakai wadah yang sama).
@@ -33,13 +34,14 @@ export async function loadManage(user, next) {
   $('manage-add').hidden = true;
   try {
     const workspaces = (await api('/api/workspaces')).filter((w) => w.can_manage);
-    const [cameras, permissions, users] = await Promise.all([
+    const [cameras, groups, permissions, users] = await Promise.all([
       Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`))),
+      me.is_super_admin ? api('/api/groups') : [],
       api('/api/permissions'),
       me.is_super_admin ? api('/api/users') : [],
     ]);
     if (current !== request) return;
-    data = { workspaces, cameras, permissions, users };
+    data = { workspaces, cameras, groups, permissions, users };
     render();
   } catch (err) {
     report(err);
@@ -47,12 +49,12 @@ export async function loadManage(user, next) {
 }
 
 function render() {
-  const draw = { kelola: drawBuildings, bagikan: drawSharing, akun: drawUsers }[section];
+  const draw = { kelola: drawBuildings, kelompok: drawGroups, bagikan: drawSharing, akun: drawUsers }[section];
   $('manage-body').replaceChildren(...draw());
   $('manage-add').hidden = (section !== 'bagikan' && !me.is_super_admin) || (section === 'bagikan' && !data.workspaces.length);
 }
 
-$('manage-add').addEventListener('click', () => ({ kelola: addBuilding, bagikan: () => permissionDialog(), akun: addUser }[section]()));
+$('manage-add').addEventListener('click', () => ({ kelola: addBuilding, kelompok: () => groupDialog(), bagikan: () => permissionDialog(), akun: addUser }[section]()));
 
 function say(text) {
   $('manage-message').textContent = text;
@@ -260,14 +262,49 @@ function cameraDialog(workspace, camera) {
   });
 }
 
+// ---- kelompok ----
+
+function groupDialog(group) {
+  const { workspaces, cameras } = data;
+  formDialog(group ? 'Ubah kelompok' : 'Kelompok baru', [
+    { name: 'name', label: 'Nama kelompok', value: group?.name, required: true, hint: 'Contoh: Parkir, atau Lantai 1 gedung SD.' },
+    {
+      name: 'camera_ids', label: 'Kamera', type: 'checks', value: group?.camera_ids,
+      sections: workspaces.map((w, i) => [w.name, cameras[i].map((c) => [c.id, c.name])]),
+    },
+  ], (values) => (group ? save(`/api/groups/${group.id}`, 'PATCH', values) : save('/api/groups', 'POST', values)),
+  { action: group ? 'Simpan' : 'Buat kelompok', note: 'Yang punya akses ke kelompok ini melihat semua kamera yang dicentang.' });
+}
+
+function drawGroups() {
+  const { workspaces, cameras, groups } = data;
+  if (!groups.length) return [element('p', 'text-muted', 'Belum ada kelompok. Kelompok adalah daftar kamera dari gedung mana saja, untuk disaring dan dibagikan sekaligus.')];
+  const names = new Map(workspaces.flatMap((w, i) => cameras[i].map((c) => [c.id, `${w.name} / ${c.name}`])));
+  return groups.map((group) => {
+    const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
+    const head = element('div', 'flex flex-wrap items-center gap-2');
+    head.append(element('h2', 'mr-auto text-[17px] font-bold', `${group.name} (${group.camera_ids.length})`),
+      button('Ubah', () => groupDialog(group)),
+      act('Hapus', () => save(`/api/groups/${group.id}`, 'DELETE'),
+        `Hapus kelompok ${group.name}? Kameranya tetap ada, tetapi akses lewat kelompok ini hilang.`, 'btn-danger'));
+    const list = element('div', 'flex flex-wrap gap-1.5');
+    list.append(...group.camera_ids.map((id) => element('span', 'rounded-full bg-raised px-3 py-1 text-xs', names.get(id) ?? `Kamera ${id}`)));
+    panel.append(head, group.camera_ids.length ? list : element('p', 'text-muted', 'Belum ada kamera.'));
+    return panel;
+  });
+}
+
 // ---- bagikan akses ----
 
 function permissionDialog() {
-  const { workspaces, cameras } = data;
-  const targets = workspaces.flatMap((w, i) => [
-    [`w:${w.id}`, `${w.name} (semua kamera)`],
-    ...cameras[i].map((c) => [`c:${c.id}`, `${w.name} / ${c.name}`]),
-  ]);
+  const { workspaces, cameras, groups } = data;
+  const targets = [
+    ...groups.map((g) => [`g:${g.id}`, `Kelompok ${g.name}`]),
+    ...workspaces.flatMap((w, i) => [
+      [`w:${w.id}`, `${w.name} (semua kamera)`],
+      ...cameras[i].map((c) => [`c:${c.id}`, `${w.name} / ${c.name}`]),
+    ]),
+  ];
   const roles = [['viewer', 'Penonton'], ...(me.is_super_admin ? [['admin', 'Admin gedung']] : [])];
   formDialog('Beri akses', [
     { name: 'email', label: 'Email akun', type: 'email', required: true, hint: 'Akunnya harus sudah dibuat di Akun user.' },
@@ -277,18 +314,19 @@ function permissionDialog() {
   ], ({ target: key, ...values }) => {
     target = key;
     return save('/api/permissions', 'PUT', { ...values, ...scope(key) });
-  }, { action: 'Beri akses', note: 'Untuk satu kamera, peran selalu penonton.' });
+  }, { action: 'Beri akses', note: 'Untuk satu kamera atau kelompok, peran selalu penonton.' });
 }
 
+const SCOPE_FIELDS = { g: 'group_id', w: 'workspace_id', c: 'camera_id' };
 const scope = (key) => {
   const [kind, id] = key.split(':');
-  return { [kind === 'w' ? 'workspace_id' : 'camera_id']: Number(id) };
+  return { [SCOPE_FIELDS[kind]]: Number(id) };
 };
 
 function drawSharing() {
-  const { workspaces, cameras, permissions } = data;
+  const { workspaces, cameras, groups, permissions } = data;
   if (!workspaces.length) return [element('p', 'text-muted', 'Belum ada gedung.')];
-  const targets = shareTargets(workspaces, cameras, permissions, target);
+  const targets = shareTargets(workspaces, cameras, permissions, target, groups);
   if (!targets.some((t) => t.key === target)) target = targets[0].key;
 
   const layout = element('div', 'flex flex-wrap items-start gap-3');
@@ -312,31 +350,31 @@ function drawSharing() {
     element('h2', 'mb-1 text-[17px] font-bold', `Bisa melihat: ${targets.find((t) => t.key === target).name}`),
     element('p', 'mb-2.5 text-muted', 'Hanya orang yang punya akun di sini. Tidak ada tautan untuk umum. Super Admin selalu bisa melihat semuanya.'),
   );
-  const rows = shareRows(target, workspaces, cameras, permissions);
+  const rows = shareRows(target, workspaces, cameras, permissions, groups);
   panel.append(...rows.map(accessRow));
   if (!rows.length) panel.append(element('p', 'border-t border-line py-3 text-muted', 'Belum ada yang diberi akses.'));
   layout.append(menu, panel);
   return [layout];
 }
 
-const ORIGINS = { gedung: 'gedung ini', kamera: 'kamera ini saja', warisan: 'dari akses gedung' };
+const ORIGINS = { kelompok: 'kelompok ini', gedung: 'gedung ini', kamera: 'kamera ini saja', warisan: 'dari akses gedung' };
 
 function accessRow(p) {
   const row = element('div', 'flex flex-wrap items-center gap-3 border-t border-line py-3');
   const avatar = element('span', 'avatar size-[38px]', p.name.slice(0, 1));
   avatar.setAttribute('aria-hidden', 'true');
   const who = element('span', 'min-w-0 flex-[1_1_180px]');
-  who.append(element('strong', 'block truncate', p.name), element('span', 'block truncate text-xs text-muted', `${p.email} · ${ORIGINS[p.origin]}`));
+  who.append(element('strong', 'block truncate', p.name), element('span', 'block truncate text-xs text-muted', `${p.email} · ${p.via ? `dari kelompok ${p.via}` : ORIGINS[p.origin]}`));
   const admin = p.role === 'admin';
   row.append(avatar, who, element('span', 'rounded-full bg-raised px-3 py-1 text-xs', admin ? 'Admin gedung' : 'Penonton'));
 
-  // Izin warisan diatur di gedungnya; peran admin gedung hanya diatur Super Admin.
+  const where = p.group_id ? { group_id: p.group_id } : p.camera_id ? { camera_id: p.camera_id } : { workspace_id: p.workspace_id };
+  // Izin warisan diatur di gedung atau kelompoknya; peran admin gedung hanya diatur Super Admin.
   const locked = p.origin === 'warisan' || (admin && !me.is_super_admin);
   const download = p.can_download || admin;
   if (locked || admin) {
     row.append(element('span', 'text-xs text-muted', download ? 'Boleh unduh' : 'Hanya lihat'));
   } else {
-    const where = p.camera_id ? { camera_id: p.camera_id } : { workspace_id: p.workspace_id };
     const toggle = act(download ? 'Boleh unduh' : 'Hanya lihat',
       () => save('/api/permissions', 'PUT', { email: p.email, role: p.role, can_download: !download, ...where }),
       undefined, download ? 'border-accent bg-accent text-white hover:bg-accent' : 'text-soft');
@@ -344,8 +382,8 @@ function accessRow(p) {
     row.append(toggle);
   }
   if (!locked) {
-    const where = p.camera_id ? `camera_id=${p.camera_id}` : `workspace_id=${p.workspace_id}`;
-    row.append(act('Cabut', () => save(`/api/permissions?user_id=${p.user_id}&${where}`, 'DELETE'), `Cabut izin ${p.email}?`, 'btn-danger'));
+    const query = new URLSearchParams({ user_id: p.user_id, ...where });
+    row.append(act('Cabut', () => save(`/api/permissions?${query}`, 'DELETE'), `Cabut izin ${p.email}?`, 'btn-danger'));
   }
   return row;
 }

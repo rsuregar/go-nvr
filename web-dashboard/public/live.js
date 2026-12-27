@@ -1,6 +1,6 @@
 // Halaman Pantau dan Multikamera: kisi kamera live dan panel kamera terpilih.
 import { $, api, element, button, dot } from './ui.js';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, savedSize, tileKey, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, savedSize, tileKey, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, inScope, scopeChoices } from './layout.js';
 import { layout, hourWindow } from './timeline.js';
 import { openClip, dateIn, saveFile } from './clipdialog.js';
 import { markSelected } from './sidebar.js';
@@ -17,7 +17,7 @@ const HOURS = 6;
 const portrait = matchMedia('(orientation: portrait)');
 const tiles = new Map(); // id kamera -> kotak yang sedang diputar
 const state = {
-  all: [], cameras: [], building: Number(localStorage.getItem('pantau.building')) || 0,
+  all: [], cameras: [], groups: [], choices: [], scope: localStorage.getItem('pantau.scope') ?? '',
   mode: null, page: 0, size: MODES.pantau.size, focus: null, selected: null, held: null,
 };
 let openRecording = () => {};
@@ -25,28 +25,28 @@ export const handleOpenRecording = (fn) => { openRecording = fn; };
 export const selectedCamera = () => state.all.find((c) => c.id === state.selected) ?? null;
 
 // setCameras menerima daftar terbaru; yang tidak lagi boleh dilihat langsung berhenti.
-export function setCameras(cameras) {
+export function setCameras(cameras, groups) {
   state.all = cameras.filter((c) => c.is_active);
-  const buildings = new Map(state.all.map((c) => [c.workspace.id, c.workspace.name]));
-  const choices = buildings.size < 2 ? [] : [[0, 'Semua'], ...buildings];
-  $('live-buildings').replaceChildren(...choices.map(([id, name]) => {
+  state.groups = groups;
+  state.choices = scopeChoices(state.all, groups);
+  $('live-scopes').replaceChildren(...state.choices.map(([scope, name]) => {
     const chip = element('button', 'chip', name);
     chip.type = 'button';
-    chip.dataset.building = id;
+    chip.dataset.scope = scope;
     chip.addEventListener('click', () => {
-      localStorage.setItem('pantau.building', id);
+      localStorage.setItem('pantau.scope', scope);
       state.page = 0;
       say('');
-      choose(id);
+      choose(scope);
     });
     return chip;
   }));
-  choose(buildings.has(state.building) ? state.building : 0);
+  choose(state.choices.some(([scope]) => scope === state.scope) ? state.scope : '');
 }
 
-function choose(building) {
-  state.building = building;
-  state.cameras = byBuilding(state.all, building);
+function choose(scope) {
+  state.scope = scope;
+  state.cameras = inScope(state.all, state.groups, scope);
   if (!state.cameras.some((c) => c.id === state.focus)) state.focus = null;
   render();
 }
@@ -78,14 +78,13 @@ function say(text) {
 }
 
 function showMessage() {
-  const building = state.cameras.length && state.cameras.every((c) => c.workspace.id === state.building)
-    ? state.cameras[0].workspace.name : 'Semua gedung';
-  $('live-message').textContent = notice || `${building} · ${state.cameras.length} kamera`;
+  const chosen = state.scope && state.choices.find(([scope]) => scope === state.scope)?.[1];
+  $('live-message').textContent = notice || `${chosen || 'Semua gedung'} · ${state.cameras.length} kamera`;
 }
 
 // focusCamera menampilkan kamera itu di halamannya dan memilihnya.
 export function focusCamera(id) {
-  if (!state.cameras.some((c) => c.id === id) && state.all.some((c) => c.id === id)) choose(0);
+  if (!state.cameras.some((c) => c.id === id) && state.all.some((c) => c.id === id)) choose('');
   const index = state.cameras.findIndex((c) => c.id === id);
   if (index < 0) return;
   state.page = pageOf(index, state.size);
@@ -250,7 +249,7 @@ function render() {
   $('live-next').disabled = state.focus !== null || state.page >= pages - 1;
   $('live-back').hidden = state.focus === null;
   for (const b of $('live-sizes').children) b.setAttribute('aria-pressed', String(Number(b.textContent) === state.size));
-  for (const chip of $('live-buildings').children) chip.setAttribute('aria-pressed', String(Number(chip.dataset.building) === state.building));
+  for (const chip of $('live-scopes').children) chip.setAttribute('aria-pressed', String(chip.dataset.scope === state.scope));
   showMessage();
   renderDock();
 }
