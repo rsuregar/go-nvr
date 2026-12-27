@@ -272,7 +272,7 @@ $('clip').addEventListener('click', () => {
   video.pause();
   formDialog('Unduh klip', [
     { name: 'time', label: 'Mulai jam', type: 'time', step: 1, value: timeOfDay(at, zone), required: true },
-    { name: 'length', label: 'Lama', options: CLIP_LENGTHS, value: '60' },
+    { name: 'length', label: 'Lama', options: CLIP_LENGTHS, value: '60', hint: 'Klip bisa mulai beberapa detik lebih awal dari jam yang dipilih.' },
   ], ({ time, length }) => saveClip(clipURL(id, wallTime(date, time, zone), length)), { action: 'Unduh' });
 });
 

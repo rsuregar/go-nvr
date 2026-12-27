@@ -72,7 +72,13 @@ Selanjutnya lewat web, menu **Kelola**:
 
 Sesi web berakhir 7 hari sejak terakhir dipakai. Menu **Perangkat** mencabut perangkat yang sedang masuk.
 
-Basis data dari tahap sebelumnya perlu dimuat ulang (atau jalankan dua `CREATE TABLE ..._permissions` di akhir `schema.sql`).
+**Memperbarui server lama:** jalankan `CREATE TABLE` yang belum ada dari `database/schema.sql` (`user_workspace_permissions`, `user_camera_permissions`, `alerts`), atau muat ulang basis datanya.
+
+**Peringatan Telegram (opsional):** buat bot lewat @BotFather, kirim satu pesan ke bot itu, lalu isi `TELEGRAM_TOKEN` dan `TELEGRAM_CHAT_ID` (keduanya atau tidak sama sekali). Uji dengan `cctv-server alert-test`. Server memberi tahu bila STB atau kamera berhenti, antrean unggah menumpuk, token Drive ditolak, atau Drive hampir penuh.
+
+**Pantau server dari luar:** `GET /healthz` menjawab 200 bila server dan database sehat.
+
+Klip kejadian disusun di folder sementara sistem (`TMPDIR`); sisakan beberapa ratus MB di sana.
 
 **Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30, paling besar 3650). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
 

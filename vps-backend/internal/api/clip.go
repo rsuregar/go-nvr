@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rsuregar/go-nvr/vps-backend/internal/drive"
@@ -21,6 +22,10 @@ import (
 const (
 	maxClipSeconds = 300
 	maxClips       = 2 // tiap klip mengunduh beberapa segmen dan menjalankan FFmpeg (PRD 6.5)
+	clipPrefix     = "cctv-klip-"
+	clipSendLimit  = 30 * time.Minute
+	// Waktu mulai segmen dibulatkan ke detik; selisih sambungan di bawah ini berarti bersambung.
+	joinSlack = 1500 * time.Millisecond
 )
 
 // clip menyusun potongan kejadian dari segmen di Drive, tanpa encode ulang.
@@ -59,13 +64,14 @@ func (s *Server) clip(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
-	defer s.clips.Add(-1)
+	release := sync.OnceFunc(func() { s.clips.Add(-1) })
+	defer release()
 	if s.clips.Add(1) > maxClips {
 		fail(w, http.StatusTooManyRequests, "clip_busy")
 		return
 	}
 
-	dir, err := os.MkdirTemp(s.ClipDir, "cctv-klip-")
+	dir, err := os.MkdirTemp(s.ClipDir, clipPrefix)
 	if err != nil {
 		failErr(w, r, err)
 		return
@@ -88,6 +94,12 @@ func (s *Server) clip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
+	// Hasilnya tetap terbaca lewat file yang terbuka. Jatah dilepas sekarang, supaya unduhan
+	// yang lambat tidak menahan klip orang lain.
+	os.RemoveAll(dir)
+	release()
+	// Penulis tanpa tenggat (tes) membalas ErrNotSupported; tidak apa-apa.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(clipSendLimit))
 
 	zone, err := time.LoadLocation(ws.Timezone)
 	if err != nil {
@@ -112,6 +124,10 @@ func (s *Server) buildClip(ctx context.Context, dir string, list []store.Recordi
 	cursor := start // segmen yang bertumpuk tidak diulang
 	for i, rec := range list {
 		began := rec.StartedAt
+		// Lanjutan langsung segmen sebelumnya disambung pas, tanpa memotong awalnya.
+		if first != "" && began.Sub(cursor).Abs() < joinSlack {
+			began = cursor
+		}
 		from, to := later(cursor, began), earlier(end, began.Add(time.Duration(rec.DurationMS)*time.Millisecond))
 		if !to.After(from) {
 			continue
@@ -189,4 +205,21 @@ func earlier(a, b time.Time) time.Time {
 		return a
 	}
 	return b
+}
+
+// RemoveStaleClips membersihkan folder klip yang tertinggal saat server mati di tengah penyusunan.
+// dir kosong berarti folder sementara sistem.
+func RemoveStaleClips(dir string) {
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	stale, err := filepath.Glob(filepath.Join(dir, clipPrefix+"*"))
+	if err != nil {
+		return
+	}
+	for _, path := range stale {
+		if err := os.RemoveAll(path); err != nil {
+			slog.Warn("sisa klip tidak bisa dihapus", "err", err)
+		}
+	}
 }

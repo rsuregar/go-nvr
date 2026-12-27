@@ -2,6 +2,7 @@ package drive
 
 import (
 	"errors"
+	"net/http"
 
 	"golang.org/x/oauth2"
 )
@@ -10,11 +11,15 @@ import (
 var ErrAuth = errors.New("drive: token ditolak")
 
 // IsAuth melaporkan token yang tidak bisa dipakai lagi: ditolak Drive, atau tidak bisa disegarkan.
-// Server token yang sedang galat (5xx) bukan termasuk.
+// Server token yang sedang galat atau sibuk (5xx, 408, 429) bukan termasuk.
 func IsAuth(err error) bool {
 	var refresh *oauth2.RetrieveError
 	if errors.As(err, &refresh) {
-		return refresh.Response != nil && refresh.Response.StatusCode >= 400 && refresh.Response.StatusCode < 500
+		if refresh.Response == nil {
+			return false
+		}
+		code := refresh.Response.StatusCode
+		return code >= 400 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests
 	}
 	return errors.Is(err, ErrAuth)
 }

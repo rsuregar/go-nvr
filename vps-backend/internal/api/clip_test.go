@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -135,5 +136,95 @@ func TestClipHEVC(t *testing.T) {
 	}
 	if _, codec := probe(t, res); codec != "hevc,hvc1" {
 		t.Errorf("codec: %q", codec)
+	}
+}
+
+// Waktu mulai segmen dibulatkan ke detik, jadi sambungan bisa bertumpuk atau renggang kurang
+// dari satu detik. Itu rekaman yang bersambung: tidak boleh tersendat dan tidak dihitung jeda.
+func TestClipSubSecondJoins(t *testing.T) {
+	w := newWorld(t)
+	four := mp4(t, 4, "libx264")
+	w.recordingAt("1", "2026-12-27T01:00:00Z", 4000, four)
+	w.recordingAt("2", "2026-12-27T01:00:03.500Z", 4000, four)
+	w.recordingAt("3", "2026-12-27T01:00:08.700Z", 4000, four)
+	res := w.do("GET", "/api/cameras/"+strconv.FormatInt(w.a1, 10)+"/clip?start=2026-12-27T01:00:00Z&duration=12", nil, w.as["super"])
+	if res.Code != 200 {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	if got := res.Header().Get("X-Clip-Gap-Seconds"); got != "" {
+		t.Errorf("jeda palsu: %q", got)
+	}
+	path := filepath.Join(t.TempDir(), "klip.mp4")
+	must(t, os.WriteFile(path, res.Body.Bytes(), 0o600))
+	out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "v:0",
+		"-show_entries", "packet=dts_time", "-of", "csv=p=0", path).Output()
+	must(t, err)
+	var last float64
+	lines := strings.Fields(string(out))
+	for i, line := range lines {
+		dts, err := strconv.ParseFloat(strings.TrimSuffix(line, ","), 64)
+		must(t, err)
+		if i > 0 && dts-last < 0.05 { // 10 gambar per detik: jarak wajarnya 0,1
+			t.Fatalf("gambar %d berjarak %.3f dtk dari sebelumnya", i, dts-last)
+		}
+		last = dts
+	}
+	if len(lines) != 120 {
+		t.Errorf("%d gambar, mau 120", len(lines))
+	}
+}
+
+// slowClient menahan tulisan pertama, seperti unduhan di jaringan lambat.
+type slowClient struct {
+	*httptest.ResponseRecorder
+	started, finish chan struct{}
+	once            sync.Once
+}
+
+func (c *slowClient) Write(b []byte) (int, error) {
+	c.once.Do(func() { close(c.started); <-c.finish })
+	return c.ResponseRecorder.Write(b)
+}
+
+func TestClipFreesSlotWhileSending(t *testing.T) {
+	w := newWorld(t)
+	dir := t.TempDir()
+	w.srv.ClipDir = dir
+	w.recordingAt("1", "2026-12-27T01:00:00Z", 4000, mp4(t, 4, "libx264"))
+	req := httptest.NewRequest("GET", "/api/cameras/"+strconv.FormatInt(w.a1, 10)+"/clip?start=2026-12-27T01:00:00Z&duration=4", nil)
+	req.RemoteAddr = "127.0.0.1:5000"
+	w.as["super"](req)
+	slow := &slowClient{ResponseRecorder: httptest.NewRecorder(), started: make(chan struct{}), finish: make(chan struct{})}
+	done := make(chan struct{})
+	go func() { defer close(done); w.h.ServeHTTP(slow, req) }()
+	select {
+	case <-slow.started:
+	case <-done:
+		t.Fatalf("selesai tanpa mengirim: %d %s", slow.Code, slow.Body)
+	}
+	if n := w.srv.clips.Load(); n != 0 {
+		t.Errorf("jatah masih dipegang selama mengirim: %d", n)
+	}
+	if left, _ := os.ReadDir(dir); len(left) != 0 {
+		t.Errorf("file sementara masih ada selama mengirim: %v", left)
+	}
+	close(slow.finish)
+	<-done
+	if seconds, _ := probe(t, slow.ResponseRecorder); seconds < 3 {
+		t.Errorf("isi terpotong: %.1f dtk", seconds)
+	}
+}
+
+// Sisa folder klip dari server yang mati mendadak dibersihkan saat mulai.
+func TestRemoveStaleClips(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.MkdirAll(filepath.Join(dir, "cctv-klip-123"), 0o700))
+	must(t, os.WriteFile(filepath.Join(dir, "cctv-klip-123", "out.mp4"), []byte("x"), 0o600))
+	must(t, os.WriteFile(filepath.Join(dir, "lain.txt"), []byte("x"), 0o600))
+	RemoveStaleClips(dir)
+	left, err := os.ReadDir(dir)
+	must(t, err)
+	if len(left) != 1 || left[0].Name() != "lain.txt" {
+		t.Errorf("tersisa: %v", left)
 	}
 }

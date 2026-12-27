@@ -3,6 +3,7 @@ package alert
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -193,7 +194,7 @@ func TestDriveTokenRejected(t *testing.T) {
 	r.fake.Fail(500)
 	r.run("Drive sedang galat: bukan soal token")
 	r.fake.Fail(401)
-	r.run("token ditolak", "Drive menolak token")
+	r.run("token ditolak", "Drive menolak token", "mulai ulang")
 	r.run("sekali saja")
 	r.fake.Fail(0)
 	r.run("pulih", "Drive bisa dipakai lagi")
@@ -220,4 +221,95 @@ func TestTelegram(t *testing.T) {
 	if err := unreachable(ctx, "x"); err == nil || strings.Contains(err.Error(), "RAHASIA") {
 		t.Errorf("galat jaringan tanpa token: %v", err)
 	}
+}
+
+// Retensi menahan pemakaian di sekitar 95%: pesannya tidak boleh naik turun.
+func TestDriveQuotaDoesNotFlap(t *testing.T) {
+	r := newRig(t)
+	at := func(used int64, what string, parts ...string) {
+		t.Helper()
+		r.fake.SetQuota(1000, used)
+		r.run(what, parts...)
+	}
+	at(900, "90%", "90%")
+	at(960, "95%", "96%")
+	at(940, "sedikit turun: diam")
+	at(960, "naik lagi: diam")
+	at(920, "masih di dekat batas: diam")
+	at(900, "turun lewat 90: tidak mengumumkan 90% saat turun")
+	at(875, "masih di dekat 90: diam")
+	at(900, "naik lagi: diam")
+	at(860, "benar-benar turun: diam")
+	at(910, "penuh lagi", "91%")
+}
+
+// Gangguan besar tidak boleh dipotong: semua kamera harus sampai, dalam beberapa pesan.
+func TestBigOutageIsSplit(t *testing.T) {
+	r := newRig(t)
+	var names []string
+	for i := range 60 {
+		name := fmt.Sprintf("kamera-%02d %s", i, strings.Repeat("x", 30))
+		id, err := r.s.CreateCamera(ctx, store.Camera{WorkspaceID: r.ws, Code: fmt.Sprintf("k%02d", i), Name: name, RTSPURL: "rtsp://x/k", IsActive: true})
+		r.must(err)
+		r.cams = append(r.cams, id)
+		names = append(names, name)
+	}
+	r.beat(store.NodeData{}, r.cams...)
+	r.pass(11 * time.Minute)
+	r.beat(store.NodeData{}, r.cams[0], r.cams[1])
+
+	// Pesan kedua gagal: yang belum terkirim dikirim pada putaran berikutnya, yang sudah tidak diulang.
+	good := r.job.Send
+	calls := 0
+	r.job.Send = func(ctx context.Context, text string) error {
+		if calls++; calls == 2 {
+			return errors.New("internet putus")
+		}
+		return good(ctx, text)
+	}
+	if err := r.job.Run(ctx); err == nil {
+		t.Fatal("gagal kirim harus dilaporkan")
+	}
+	r.job.Send = good
+	r.must(r.job.Run(ctx))
+	r.run("semua sudah sampai")
+
+	all := strings.Join(r.sent, "\n")
+	for _, m := range r.sent {
+		if len(m) > maxMessage {
+			t.Errorf("pesan %d byte", len(m))
+		}
+	}
+	for _, name := range names {
+		if n := strings.Count(all, name); n != 1 {
+			t.Errorf("%s: disebut %d kali", name, n)
+		}
+	}
+}
+
+func TestReenabledCameraGetsTenMinutes(t *testing.T) {
+	r := newRig(t)
+	r.beat(store.NodeData{}, r.cams...)
+	setActive := func(active bool) {
+		cam, err := r.s.CameraByID(ctx, r.cams[1])
+		r.must(err)
+		cam.IsActive = active
+		r.must(r.s.UpdateCamera(ctx, cam))
+	}
+	setActive(false)
+	for range 30 { // lama dinonaktifkan
+		r.pass(time.Minute)
+		r.beat(store.NodeData{}, r.cams[0])
+		r.run("nonaktif: diam")
+	}
+	setActive(true)
+	r.pass(time.Minute)
+	r.beat(store.NodeData{}, r.cams[0])
+	r.run("baru diaktifkan lagi: diberi waktu")
+	r.pass(8 * time.Minute)
+	r.beat(store.NodeData{}, r.cams[0])
+	r.run("belum lewat 10 menit")
+	r.pass(2 * time.Minute)
+	r.beat(store.NodeData{}, r.cams[0])
+	r.run("tetap tidak merekam", "parkir: tidak merekam")
 }

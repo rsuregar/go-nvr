@@ -71,10 +71,14 @@ func serve(ctx context.Context, _ []string) error {
 	}
 	go runRetention(ctx, &retention.Job{Store: s, Drive: dc, Days: cfg.RetentionDays, Now: time.Now})
 	if cfg.TelegramToken != "" {
+		if _, err := s.Alerts(ctx); err != nil {
+			return fmt.Errorf("tabel alerts tidak bisa dibaca (jalankan CREATE TABLE alerts di database/schema.sql): %w", err)
+		}
 		go runAlerts(ctx, &alert.Job{Store: s, Drive: dc, Send: alert.Telegram(cfg.TelegramAPI, cfg.TelegramToken, cfg.TelegramChatID), Now: time.Now})
 	} else {
 		slog.Warn("TELEGRAM_TOKEN belum diisi: tidak ada peringatan")
 	}
+	api.RemoveStaleClips("")
 	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now}).Handler()
 	if cfg.WebDir != "" {
 		handler = api.WithWeb(handler, cfg.WebDir)

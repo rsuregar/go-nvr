@@ -28,7 +28,7 @@ export function clipNotice(gapSeconds) {
 }
 
 const FAILURES = {
-  no_recording: 'Tidak ada rekaman pada jam itu.',
+  no_recording: 'Tidak ada rekaman pada jam itu. Kejadian yang baru saja terjadi mungkin belum terunggah.',
   clip_busy: 'Server sedang menyusun klip lain. Coba lagi sebentar.',
   forbidden: 'Anda tidak berhak mengunduh rekaman kamera ini.',
 };

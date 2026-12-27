@@ -24,6 +24,7 @@ test('bagian kosong dan galat diberitahukan', () => {
   assert.equal(clipNotice(null), '');
   assert.equal(clipNotice('58'), 'Klip diunduh. 58 detik di rentang itu tidak ada rekamannya, jadi klip lebih pendek.');
   assert.match(clipFailure('no_recording'), /Tidak ada rekaman/);
+  assert.match(clipFailure('no_recording'), /belum terunggah/);
   assert.match(clipFailure('clip_busy'), /Coba lagi/);
   assert.match(clipFailure('forbidden'), /tidak berhak/);
   assert.match(clipFailure(undefined), /Coba lagi/);
