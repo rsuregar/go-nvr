@@ -36,6 +36,7 @@ func TestConfigRejects(t *testing.T) {
 		"tanpa skema":  `{"server_url":"cctv.contoh.id","edge_key":"k","data_dir":"/d"}`,
 		"tanpa kunci":  `{"server_url":"https://a.id","data_dir":"/d"}`,
 		"tanpa folder": `{"server_url":"https://a.id","edge_key":"k"}`,
+		"segmen 1 jam": `{"server_url":"https://a.id","edge_key":"k","data_dir":"/d","segment_seconds":3600}`,
 		"segmen aneh":  `{"server_url":"https://a.id","edge_key":"k","data_dir":"/d","segment_seconds":-1}`,
 		"salah ketik":  `{"server_url":"https://a.id","edge_key":"k","data_dir":"/d","segment_second":10}`,
 		"bukan json":   `halo`,

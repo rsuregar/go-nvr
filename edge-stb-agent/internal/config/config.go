@@ -58,8 +58,9 @@ func Load(path string) (Config, error) {
 		return c, errors.New("edge_key kosong")
 	case c.DataDir == "":
 		return c, errors.New("data_dir kosong")
-	case c.SegmentSeconds < 2 || c.SegmentSeconds > 3600:
-		return c, errors.New("segment_seconds harus 2 sampai 3600")
+	// Server menolak segmen di atas 1 jam, dan FFmpeg baru memotong di keyframe berikutnya.
+	case c.SegmentSeconds < 2 || c.SegmentSeconds > 1800:
+		return c, errors.New("segment_seconds harus 2 sampai 1800")
 	}
 	return c, nil
 }
