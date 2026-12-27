@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Dijalankan di Mac: memasang atau memperbarui server NETRA di akun situs CloudPanel. Tanpa sudo:
-# program tinggal di ~/netra dan dinyalakan crontab akun itu. nginx dan sertifikat diurus CloudPanel.
+# program dan database-nya sendiri tinggal di ~/netra dan dinyalakan crontab akun itu.
+# nginx dan sertifikat diurus CloudPanel.
 #
 #   deploy/kirim-cloudpanel.sh netra [port] [email-pemilik]
 #
@@ -55,12 +56,10 @@ if [ -n "$port" ]; then
   sed "s|^LISTEN_ADDR=.*|LISTEN_ADDR=127.0.0.1:$port|" server.env >server.env.baru
   mv server.env.baru server.env
 fi
-[ -f sandi-db.txt ] || : >sandi-db.txt
-chmod 600 sandi-db.txt
 [ -z "$email" ] || printf '%s\n' "$email" >pemilik.txt
 # Dibaca dulu sampai habis, baru ditulis: baris cron milik orang lain tidak boleh hilang.
 old=$(crontab -l 2>/dev/null | grep -v 'netra/jalan.sh' || true)
 printf '%s\n' ${old:+"$old"} "* * * * * bash $HOME/netra/jalan.sh" "@reboot bash $HOME/netra/jalan.sh" | crontab -
 pkill -u "$(id -un)" -f 'netra-server serve' || true # cron menyalakan versi baru dalam semenit
 REMOTE
-echo "Terpasang di ~/netra. Server menyala sendiri dalam semenit setelah sandi-db.txt berisi."
+echo "Terpasang di ~/netra. Server menyala sendiri dalam semenit."

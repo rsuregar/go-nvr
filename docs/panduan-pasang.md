@@ -138,15 +138,15 @@ Server tidak bisa melapor bila VPS-nya sendiri mati. Untuk itu daftarkan `https:
 
 ## 3b. VPS yang sudah memakai CloudPanel
 
-Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Tanpa `sudo`: program tinggal di `~/netra` milik akun situs dan dinyalakan `crontab`-nya. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
+Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Tanpa `sudo`: program dan database-nya tinggal di `~/netra` milik akun situs dan dinyalakan `crontab`-nya. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
 
 1. Di CloudPanel: **Add Site → Create a Reverse Proxy**, domain `netra.alakhyar.sch.id`, Reverse Proxy Url `http://127.0.0.1:8888` (port lain boleh asal kosong), pasang sertifikatnya, dan beri kunci SSH untuk akun situs.
 2. Di Mac: `deploy/kirim-cloudpanel.sh netra 8888 email@pemilik` (`netra` = tujuan ssh akun situs).
-3. Di CloudPanel, situs itu → **Databases → Add Database**: nama `netra`, user `netra`. Nama lain boleh, lalu isi `DB_NAME=` dan `DB_USER=` di `~/netra/server.env`.
-4. Tempel sandi database itu ke berkas `~/netra/sandi-db.txt` (lewat File Manager). Dalam semenit server menyala dan memuat skema.
-5. Buka `~/netra/link-sandi.txt`, buka link di dalamnya, lalu buat kata sandi (berlaku 24 jam).
+3. Sekitar semenit kemudian server menyala. Link "buat kata sandi" pemilik ada di `~/netra/link-sandi.txt` (berlaku 24 jam).
 
-Memperbarui: `deploy/kirim-cloudpanel.sh netra`. Lupa kata sandi atau link kedaluwarsa: hapus `link-sandi.txt`, lalu `pkill netra-server`; cron menyalakannya lagi dengan link baru. Bila tidak menyala, lihat `~/netra/server.log`.
+Database-nya MySQL tersendiri (`~/netra/db`, sekitar 160 MB memori), tanpa sandi, hanya lewat soket yang cuma bisa dibuka akun itu. Ia **tidak ikut cadangan CloudPanel**: cadangannya sendiri dibuat tiap hari di `~/netra/cadangan` (tujuh terakhir). Salin sesekali ke luar server.
+
+Memperbarui: `deploy/kirim-cloudpanel.sh netra`. Lupa kata sandi atau link kedaluwarsa: hapus `link-sandi.txt`, lalu `pkill netra-server`; cron menyalakannya lagi dengan link baru. Bila tidak menyala, lihat `~/netra/server.log` dan `~/netra/db.log`.
 
 Google Drive belum disambungkan (`DRIVE_OFF=1` di `server.env`), jadi rekaman belum disimpan.
 
