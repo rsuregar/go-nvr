@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -62,10 +63,11 @@ func (w *watchers) fresh(camera int64, now time.Time) bool {
 }
 
 // awaitPublisher menahan sampai siaran path siap, atau waktunya habis. Path yang baru saja
-// ditunggu sia-sia hanya diperiksa sekali.
-func (s *Server) awaitPublisher(ctx context.Context, path string) {
+// ditunggu sia-sia hanya diperiksa sekali. ready false hanya bila MediaMTX bilang tidak ada
+// siaran; waited berarti permintaan ini sempat ditahan.
+func (s *Server) awaitPublisher(ctx context.Context, path string) (ready, waited bool) {
 	if s.Cfg.MediaMTXAPI == "" {
-		return
+		return true, false
 	}
 	limit := s.LiveWait
 	if limit == 0 {
@@ -74,14 +76,20 @@ func (s *Server) awaitPublisher(ctx context.Context, path string) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	dead := s.watched.stillDead(path, s.Now())
+	answered := false
 	for {
 		var p struct{ Ready bool }
-		if s.mediaAPI(ctx, "GET", "/v3/paths/get/"+path, &p) == nil && p.Ready {
+		switch err := s.mediaAPI(ctx, "GET", "/v3/paths/get/"+path, &p); {
+		case err == nil && p.Ready:
 			s.watched.gaveUp(path, time.Time{})
-			return
+			return true, waited
+		case err == nil || errors.Is(err, errNoMedia):
+			answered = true
+		case ctx.Err() == nil:
+			return true, waited // MediaMTX tidak bisa ditanya: biar ia sendiri yang menjawab
 		}
 		if dead {
-			return
+			return false, waited
 		}
 		select {
 		case <-ctx.Done():
@@ -89,8 +97,9 @@ func (s *Server) awaitPublisher(ctx context.Context, path string) {
 			if ctx.Err() == context.DeadlineExceeded {
 				s.watched.gaveUp(path, s.Now())
 			}
-			return
+			return !answered, true
 		case <-time.After(250 * time.Millisecond):
+			waited = true
 		}
 	}
 }
@@ -111,6 +120,8 @@ func (s *Server) edgeLive(w http.ResponseWriter, r *http.Request) {
 		sessions, err := s.webrtcSessions(ctx)
 		if err != nil {
 			slog.Warn("penonton live tidak bisa didaftar", "err", err)
+			fail(w, http.StatusServiceUnavailable, "media_unavailable")
+			return
 		}
 		for _, v := range sessions {
 			if v.State == "read" {

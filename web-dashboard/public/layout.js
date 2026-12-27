@@ -34,3 +34,17 @@ export function sources(workspace, code) {
 export const IDLE_CHOICES = [[5, '5 menit'], [10, '10 menit'], [30, '30 menit'], [60, '1 jam'], [0, 'Nyala terus']];
 export const idleMinutes = (saved) => (IDLE_CHOICES.some(([m]) => String(m) === saved) ? Number(saved) : 5);
 export const isIdle = (touched, now, minutes) => minutes > 0 && now - touched > minutes * 60_000;
+
+// Apa yang tertulis di kotak yang gagal. Versi _h264 sudah ikut dicoba, jadi codec jarang penyebabnya.
+export function failureText(camera, canShrink) {
+  const text = camera.recording
+    ? 'Kamera tidak bisa ditampilkan. Dicoba lagi otomatis.'
+    : 'Kamera tidak merekam: periksa kamera atau STB gedung. Dicoba lagi otomatis.';
+  return canShrink ? `${text} Bila sering, pilih susunan yang lebih kecil.` : text;
+}
+
+// 80-100 kamera terlalu banyak untuk satu daftar berhalaman (PRD 8.1: pilih gedung, pilih susunan).
+export function byBuilding(cameras, building) {
+  const list = cameras.filter((c) => c.workspace.id === building);
+  return list.length ? list : cameras;
+}

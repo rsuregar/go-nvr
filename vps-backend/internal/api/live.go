@@ -37,17 +37,36 @@ func (s *Server) liveAuth(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
-	cam, err := s.Store.CameraByPath(r.Context(), m[1], m[2])
-	if err == nil && (!cam.IsActive || !current(r).grants.View(cam.WorkspaceID, cam.ID)) {
-		err = store.ErrNotFound
-	}
+	cam, err := s.liveCamera(r, m[1], m[2])
 	if err != nil {
 		failErr(w, r, err)
 		return
 	}
 	s.watched.mark(cam.ID, s.Now())
-	s.awaitPublisher(r.Context(), m[1]+"/"+m[2])
-	w.WriteHeader(http.StatusOK)
+	switch ready, waited := s.awaitPublisher(r.Context(), m[1]+"/"+m[2]); {
+	case !ready:
+		fail(w, http.StatusServiceUnavailable, "not_publishing")
+	case waited:
+		// Hak bisa dicabut selagi menunggu, padahal sesi yang harus diputus belum ada.
+		s.requireUser(func(w http.ResponseWriter, r *http.Request) {
+			if _, err := s.liveCamera(r, m[1], m[2]); err != nil {
+				failErr(w, r, err)
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+		})(w, r)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// liveCamera: kamera aktif di path itu yang boleh ditonton pemanggil.
+func (s *Server) liveCamera(r *http.Request, slug, code string) (store.Camera, error) {
+	cam, err := s.Store.CameraByPath(r.Context(), slug, code)
+	if err == nil && (!cam.IsActive || !current(r).grants.View(cam.WorkspaceID, cam.ID)) {
+		err = store.ErrNotFound
+	}
+	return cam, err
 }
 
 type mediaRequest struct {

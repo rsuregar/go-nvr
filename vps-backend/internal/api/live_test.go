@@ -259,6 +259,9 @@ func TestEdgeLive(t *testing.T) {
 	w.now = w.now.Add(5 * time.Second)
 	wanted("sesi WebRTC masih menonton", w.a2)
 
+	// Daftar penonton tidak terbaca: STB diminta bertahan, bukan mematikan siaran.
+	mtx.Close()
+	w.want(w.do("GET", "/api/edge/live", nil, w.key), 503, `{"error":"media_unavailable"}`)
 	w.want(w.do("GET", "/api/edge/live", nil, w.as["super"]), 401, "")
 }
 
@@ -284,12 +287,12 @@ func TestLiveAuthWaitsForPublisher(t *testing.T) {
 	if code := auth(); code != 200 || asked.Load() != 3 {
 		t.Errorf("menunggu: %d sesudah %d tanya", code, asked.Load())
 	}
-	// STB mati: tetap dijawab, MediaMTX yang bilang tidak ada siaran.
+	// STB mati: ditolak, supaya pemutar tidak meminta transcode untuk siaran yang tidak ada.
 	w.srv.LiveWait = time.Second
 	asked.Store(-1000)
 	took := func() time.Duration {
 		began := time.Now()
-		if code := auth(); code != 200 {
+		if code := auth(); code != 503 {
 			t.Errorf("STB mati: %d", code)
 		}
 		return time.Since(began)
@@ -304,5 +307,34 @@ func TestLiveAuthWaitsForPublisher(t *testing.T) {
 	w.now = w.now.Add(time.Minute)
 	if d := took(); d < time.Second {
 		t.Errorf("semenit kemudian harus menunggu lagi, hanya %v", d)
+	}
+	// MediaMTX tidak bisa ditanya: biar ia sendiri yang menjawab permintaannya.
+	mtx.Close()
+	if code := auth(); code != 200 {
+		t.Errorf("API MediaMTX mati: %d", code)
+	}
+}
+
+// Hak yang dicabut selagi menunggu siaran: sesi WebRTC belum ada, jadi tidak ada yang bisa diputus.
+func TestLiveAuthRechecksAfterWaiting(t *testing.T) {
+	w := newWorld(t)
+	var asked atomic.Int32
+	mtx := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v3/paths/get/") {
+			io.WriteString(rw, `{"pageCount":1,"items":[]}`)
+			return
+		}
+		if asked.Add(1) == 1 {
+			w.want(w.do("POST", "/api/auth/logout", nil, w.as["viewerA"]), 204, "")
+			http.NotFound(rw, r)
+			return
+		}
+		io.WriteString(rw, `{"ready":true}`)
+	}))
+	defer mtx.Close()
+	w.srv.Cfg.MediaMTXAPI = mtx.URL
+	got := w.do("GET", "/api/live/auth", nil, w.as["viewerA"], header("X-Forwarded-Uri", "/webrtc/gedung-1/gerbang/whep"))
+	if got.Code != 401 {
+		t.Errorf("sudah keluar selama menunggu: %d, mau 401", got.Code)
 	}
 }

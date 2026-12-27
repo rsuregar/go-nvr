@@ -156,8 +156,7 @@ expect 404 "$work/viewer" /live/gedung-1/parkir_h264/index.m3u8
 expect 404 "$work/viewer" /live/gedung-2/lobi/index.m3u8
 for trick in /live/gedung-1/gerbang/../parkir/index.m3u8 /live/gedung-1/gerbang/%2e%2e/parkir/index.m3u8 \
   /live/gedung-1/gerbang%2f..%2fparkir/index.m3u8 //live/gedung-1/parkir/index.m3u8; do
-  got=$(status "$work/viewer" "$trick" -o "$work/trick") || true
-  [ "$got" != 200 ] || ! grep -q EXTM3U "$work/trick" || fail "jalur akal-akalan lolos: $trick"
+  expect 404 "$work/viewer" "$trick"
 done
 [ "$c2" != "$c1" ]
 echo "ok 5 - hanya kamera yang diizinkan; jalur akal-akalan ditolak"

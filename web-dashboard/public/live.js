@@ -1,6 +1,6 @@
 // Halaman Pantau: kisi kamera live dengan susunan dan halaman (PRD 8.1).
 import { $, api, element } from './ui.js';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle } from './layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './layout.js';
 import { playLive } from './player.js';
 
 // Live berhenti bila ditinggal, supaya upload gedung tidak terpakai percuma. Diatur per perangkat:
@@ -12,11 +12,21 @@ let idle = false;
 const portrait = matchMedia('(orientation: portrait)');
 const tiles = new Map(); // id kamera -> kotak yang sedang diputar
 const saved = Number(localStorage.getItem('pantau.size'));
-const state = { cameras: [], page: 0, size: SIZES.includes(saved) ? saved : 4, focus: null, shown: false };
+const state = { all: [], cameras: [], building: Number(localStorage.getItem('pantau.building')) || 0, page: 0, size: SIZES.includes(saved) ? saved : 4, focus: null, shown: false };
 
 // setCameras menerima daftar terbaru; yang tidak lagi boleh dilihat langsung berhenti.
 export function setCameras(cameras) {
-  state.cameras = cameras.filter((c) => c.is_active);
+  state.all = cameras.filter((c) => c.is_active);
+  const buildings = new Map(state.all.map((c) => [c.workspace.id, c.workspace.name]));
+  $('live-building').replaceChildren(new Option('Semua gedung', 0), ...[...buildings].map(([id, name]) => new Option(name, id)));
+  $('live-building').hidden = buildings.size < 2;
+  choose(buildings.has(state.building) ? state.building : 0);
+}
+
+function choose(building) {
+  state.building = building;
+  state.cameras = byBuilding(state.all, building);
+  $('live-building').value = building;
   if (!state.cameras.some((c) => c.id === state.focus)) state.focus = null;
   render();
 }
@@ -33,20 +43,12 @@ function resume() {
 }
 
 export function focusCamera(id) {
+  if (!state.cameras.some((c) => c.id === id) && state.all.some((c) => c.id === id)) choose(0);
   const index = state.cameras.findIndex((c) => c.id === id);
   if (index < 0) return;
   state.page = pageOf(index, state.size);
   state.focus = id;
   render();
-}
-
-function failureText(camera) {
-  const codec = camera.sub_codec || camera.main_codec;
-  let text = codec === 'hevc'
-    ? 'Tidak bisa diputar. Browser ini mungkin tidak mendukung H.265: coba browser lain atau aplikasi HP.'
-    : 'Kamera tidak bisa ditampilkan. Dicoba lagi otomatis.';
-  if (state.focus === null && smaller(state.size)) text += ' Bila sering, pilih susunan yang lebih kecil.';
-  return text;
 }
 
 function createTile(camera) {
@@ -69,7 +71,8 @@ function createTile(camera) {
   tile.stop = playLive(video, sources(camera.workspace.slug, camera.code), (now) => {
     if (now === 'jalan') message.textContent = '';
     else if (now === 'gagal') {
-      message.textContent = failureText(camera);
+      const current = state.all.find((c) => c.id === camera.id) ?? camera;
+      message.textContent = failureText(current, state.focus === null && smaller(state.size) !== null);
       api('/api/me').catch(() => {}); // sesi yang sudah mati membawa ke halaman masuk
     } else if (!message.textContent) message.textContent = 'Menyambung...';
   });
@@ -136,6 +139,11 @@ function setSize(size) {
   render();
 }
 
+$('live-building').addEventListener('change', (e) => {
+  localStorage.setItem('pantau.building', e.target.value);
+  state.page = 0;
+  choose(Number(e.target.value));
+});
 for (const size of SIZES) {
   const b = element('button', 'min-w-8 rounded border border-zinc-700 px-2 py-1 aria-pressed:bg-accent aria-pressed:text-night', String(size));
   b.type = 'button';
@@ -178,6 +186,7 @@ $('live-idle-after').addEventListener('change', (e) => {
   idleAfter = idleMinutes(e.target.value);
   localStorage.setItem('pantau.idle', idleAfter);
   resume();
+  render();
 });
 $('live-resume').addEventListener('click', () => {
   resume();

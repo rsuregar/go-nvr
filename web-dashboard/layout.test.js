@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle } from './public/layout.js';
+import { SIZES, grid, pageCount, clampPage, pageItems, pageAfterResize, pageOf, smaller, sources, IDLE_CHOICES, idleMinutes, isIdle, failureText, byBuilding } from './public/layout.js';
 
 test('susunan 1 sampai 16, mendatar dan tegak', () => {
   assert.deepEqual(SIZES, [1, 2, 4, 6, 9, 12, 16]);
@@ -58,4 +58,17 @@ test('pilihan waktu idle: bawaan 5 menit, bisa nyala terus', () => {
   assert.equal(isIdle(0, 5 * minute, 5), false);
   assert.equal(isIdle(0, 5 * minute + 1, 5), true);
   assert.equal(isIdle(0, 1000 * minute, 0), false);
+});
+
+test('pesan gagal tidak menyalahkan browser; petunjuk mengikuti keadaan kamera', () => {
+  assert.equal(failureText({ recording: true, sub_codec: 'hevc' }, false), 'Kamera tidak bisa ditampilkan. Dicoba lagi otomatis.');
+  assert.equal(failureText({ sub_codec: 'h264' }, false), 'Kamera tidak merekam: periksa kamera atau STB gedung. Dicoba lagi otomatis.');
+  assert.match(failureText({ recording: true }, true), /susunan yang lebih kecil/);
+});
+
+test('Pantau bisa dibatasi ke satu gedung', () => {
+  const cameras = [{ id: 1, workspace: { id: 7 } }, { id: 2, workspace: { id: 8 } }, { id: 3, workspace: { id: 7 } }];
+  assert.deepEqual(byBuilding(cameras, 7).map((c) => c.id), [1, 3]);
+  assert.deepEqual(byBuilding(cameras, 0).map((c) => c.id), [1, 2, 3]);
+  assert.deepEqual(byBuilding(cameras, 99).map((c) => c.id), [1, 2, 3], 'gedung yang hilang berarti semua');
 });

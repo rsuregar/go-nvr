@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -33,6 +34,9 @@ func (s *Server) kickViewers() {
 
 type mediaSession struct{ ID, Path, State string }
 
+// errNoMedia: MediaMTX menjawab, tetapi path atau sesinya tidak ada.
+var errNoMedia = errors.New("MediaMTX: tidak ada")
+
 func (s *Server) webrtcSessions(ctx context.Context) ([]mediaSession, error) {
 	var out []mediaSession
 	for page, pages := 0, 1; page < pages; page++ {
@@ -59,6 +63,9 @@ func (s *Server) mediaAPI(ctx context.Context, method, path string, out any) err
 		return err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotFound {
+		return errNoMedia
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("MediaMTX: %s", res.Status)
 	}
