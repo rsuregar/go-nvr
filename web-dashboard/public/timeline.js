@@ -31,7 +31,8 @@ export function layout(segments, fromMs, toMs) {
   return segments.flatMap((s, index) => {
     const a = Math.max(startOf(s), fromMs);
     const b = Math.min(endOf(s), toMs);
-    return b > a ? [{ index, leftPct: ((a - fromMs) / span) * 100, widthPct: ((b - a) / span) * 100 }] : [];
+    const uncertain = !!s.time_uncertain;
+    return b > a ? [{ index, uncertain, leftPct: ((a - fromMs) / span) * 100, widthPct: ((b - a) / span) * 100 }] : [];
   });
 }
 

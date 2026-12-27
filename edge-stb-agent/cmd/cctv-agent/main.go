@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/clock"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/config"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/disk"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
@@ -30,6 +31,7 @@ const (
 	uploadMaxWait = 5 * time.Minute
 
 	minFreePercent = 10
+	clockWait      = 2 * time.Minute
 )
 
 func main() {
@@ -74,6 +76,14 @@ func run(ctx context.Context, configPath string) error {
 	up := &uploader.Uploader{API: api, HTTP: uploader.NewHTTPClient(), OutboxDir: outbox}
 
 	var wg sync.WaitGroup
+	// Jam salah membuat rekaman salah tanggal: tunggu NTP sebentar, lalu tetap merekam dengan tanda.
+	var watcher *clock.Watcher
+	if !clock.Wait(ctx, clock.Synced, clockWait, time.Second) && ctx.Err() == nil {
+		slog.Warn("jam belum tersinkron, rekaman diberi tanda")
+		watcher = clock.New()
+		watcher.Check() // catat jam lama
+		finalizer.Uncertain = func() bool { return watcher != nil }
+	}
 	cache := filepath.Join(cfg.DataDir, "cameras.json")
 	wg.Go(func() {
 		defer sup.stop()
@@ -105,6 +115,15 @@ func run(ctx context.Context, configPath string) error {
 				slog.Error("disk hampir penuh dan tidak bisa dikosongkan", "err", err)
 			} else if n > 0 {
 				slog.Error("disk hampir penuh: potongan tertua dibuang", "jumlah", n)
+			}
+			if watcher != nil {
+				if jump, ok := watcher.Check(); ok {
+					watcher = nil
+					slog.Info("jam tersinkron", "geser", jump.Step)
+					if err := finalizer.Correct(jump); err != nil {
+						slog.Error("sebagian waktu rekaman tidak bisa dikoreksi", "err", err)
+					}
+				}
 			}
 			if _, _, err := finalizer.ScanOnce(ctx); err != nil && ctx.Err() == nil {
 				slog.Error("merapikan gagal", "err", err)

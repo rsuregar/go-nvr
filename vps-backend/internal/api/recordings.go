@@ -94,11 +94,13 @@ func (s *Server) recordings(w http.ResponseWriter, r *http.Request) {
 		ID         int64     `json:"id"`
 		StartedAt  time.Time `json:"started_at"`
 		DurationMS int64     `json:"duration_ms"`
-		FileSize   int64     `json:"file_size"`
+
+		TimeUncertain bool  `json:"time_uncertain,omitempty"`
+		FileSize      int64 `json:"file_size"`
 	}
 	out := make([]item, len(list))
 	for i, v := range list {
-		out[i] = item{v.ID, v.StartedAt, v.DurationMS, v.FileSize}
+		out[i] = item{v.ID, v.StartedAt, v.DurationMS, v.TimeUncertain, v.FileSize}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -27,6 +27,15 @@ test('layout memotong segmen di batas hari', () => {
   assert.ok(Math.abs(first.widthPct - (3 / 1440) * 100) < 1e-9);
 });
 
+test('layout meneruskan tanda jam tidak pasti', () => {
+  const { from, to } = dayRange('2026-12-28', 'Asia/Jakarta');
+  const bars = layout([
+    { ...seg('2026-12-27T18:00:00Z', 60), time_uncertain: true },
+    seg('2026-12-27T19:00:00Z', 60),
+  ], +from, +to);
+  assert.deepEqual(bars.map((b) => b.uncertain), [true, false]);
+});
+
 test('layout membuang segmen di luar hari', () => {
   assert.deepEqual(layout([seg('2026-12-20T00:00:00Z', 300)], at('2026-12-27T00:00:00Z'), at('2026-12-28T00:00:00Z')), []);
 });

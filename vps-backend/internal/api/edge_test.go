@@ -225,6 +225,34 @@ func TestFolderTrashedInDrive(t *testing.T) {
 	e.upload(s) // folder baru dibuat, tidak terus masuk ke sampah
 }
 
+func TestUploadTimeUncertain(t *testing.T) {
+	e := newEdgeEnv(t)
+	s := e.segment("a", "video")
+	s.body["time_uncertain"] = true
+	id := e.start(s).RecordingID
+	r, err := e.srv.Store.RecordingByID(ctx, id)
+	must(t, err)
+	if !r.TimeUncertain {
+		t.Fatalf("%+v", r)
+	}
+	// STB mendapat jam yang benar sebelum unggahan selesai.
+	s.body["time_uncertain"], s.body["started_at"] = false, "2026-12-27T19:30:00Z"
+	e.upload(s)
+	r, err = e.srv.Store.RecordingByID(ctx, id)
+	must(t, err)
+	if r.TimeUncertain || r.StartedAt.Hour() != 19 {
+		t.Fatalf("%+v", r)
+	}
+	// Sesudah lengkap, catatan tidak diubah lagi.
+	s.body["time_uncertain"], s.body["started_at"] = true, "2026-12-27T01:00:00Z"
+	e.start(s)
+	r, err = e.srv.Store.RecordingByID(ctx, id)
+	must(t, err)
+	if r.TimeUncertain || r.StartedAt.Hour() != 19 {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestUploadRejects(t *testing.T) {
 	e := newEdgeEnv(t)
 	for name, change := range map[string]any{

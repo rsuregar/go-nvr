@@ -27,12 +27,17 @@ type Meta struct {
 	DurationMS int64     `json:"duration_ms"`
 	Size       int64     `json:"size"`
 	MD5        string    `json:"md5"`
+	// TimeUncertain: direkam saat jam STB belum tersinkron.
+	TimeUncertain bool `json:"time_uncertain,omitempty"`
 }
 
 type Finalizer struct {
 	FFmpeg, FFprobe, RecDir, OutboxDir, BadDir string
 	Grace                                      time.Duration // nol berarti 60 detik
 	IsActive                                   func(runDir string) bool
+	Uncertain                                  func() bool // nil berarti jam selalu dipercaya
+
+	marked []string // uid yang ditandai tidak pasti oleh proses ini
 
 	seen map[string]stamp // isi folder aktif pada putaran sebelumnya
 }
@@ -173,8 +178,9 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 	if err != nil {
 		return err
 	}
+	unsure := f.Uncertain != nil && f.Uncertain()
 	meta, err := json.Marshal(Meta{SegmentUID: uid, CameraID: cameraID, StartedAt: started,
-		DurationMS: duration, Size: size, MD5: sum})
+		DurationMS: duration, Size: size, MD5: sum, TimeUncertain: unsure})
 	if err != nil {
 		return err
 	}
@@ -184,6 +190,9 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 	// JSON ditulis terakhir: tanpa JSON, file belum dianggap siap.
 	if err := writeSynced(jsonPath, meta); err != nil {
 		return err
+	}
+	if unsure {
+		f.marked = append(f.marked, uid)
 	}
 	if err := syncDir(f.OutboxDir); err != nil {
 		return err

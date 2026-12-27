@@ -52,6 +52,7 @@ CREATE TABLE recordings (
     duration_ms    BIGINT       NOT NULL,
     file_size      BIGINT       NOT NULL,
     md5            CHAR(32)     NOT NULL,
+    time_uncertain TINYINT(1)   NOT NULL DEFAULT 0, -- jam STB belum tersinkron saat merekam
     gdrive_file_id VARCHAR(191) NULL UNIQUE,
     status         ENUM('uploading','ready') NOT NULL DEFAULT 'uploading',
     uploaded_at    DATETIME(3)  NULL,

@@ -74,6 +74,8 @@ type uploadRequest struct {
 	DurationMS int64     `json:"duration_ms"`
 	Size       int64     `json:"size"`
 	MD5        string    `json:"md5"`
+
+	TimeUncertain bool `json:"time_uncertain"`
 }
 
 func (u uploadRequest) valid() bool {
@@ -102,7 +104,8 @@ func (s *Server) edgeUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec, err := s.Store.InsertRecording(ctx, store.Recording{SegmentUID: in.SegmentUID, CameraID: cam.ID,
-		StartedAt: in.StartedAt, DurationMS: in.DurationMS, FileSize: in.Size, MD5: in.MD5})
+		StartedAt: in.StartedAt, DurationMS: in.DurationMS, FileSize: in.Size, MD5: in.MD5,
+		TimeUncertain: in.TimeUncertain})
 	if err != nil {
 		failErr(w, r, err)
 		return
@@ -115,13 +118,17 @@ func (s *Server) edgeUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, uploadResponse{RecordingID: rec.ID, Status: store.StatusReady})
 		return
 	}
-	// Segmen bisa dirapikan ulang setelah STB mati mendadak; isi terbaru yang berlaku.
-	if rec.FileSize != in.Size || rec.MD5 != in.MD5 || rec.DurationMS != in.DurationMS {
-		if err := s.Store.UpdateRecordingFacts(ctx, rec.ID, in.Size, in.MD5, in.DurationMS); err != nil {
+	// Segmen bisa dirapikan ulang setelah STB mati mendadak, atau waktunya dikoreksi setelah
+	// jam tersinkron; isi terbaru yang berlaku.
+	started := in.StartedAt.UTC().Truncate(time.Millisecond)
+	if rec.FileSize != in.Size || rec.MD5 != in.MD5 || rec.DurationMS != in.DurationMS ||
+		!rec.StartedAt.Equal(started) || rec.TimeUncertain != in.TimeUncertain {
+		rec.FileSize, rec.MD5, rec.DurationMS = in.Size, in.MD5, in.DurationMS
+		rec.StartedAt, rec.TimeUncertain = started, in.TimeUncertain
+		if err := s.Store.UpdateRecordingFacts(ctx, rec); err != nil {
 			failErr(w, r, err)
 			return
 		}
-		rec.FileSize, rec.MD5, rec.DurationMS = in.Size, in.MD5, in.DurationMS
 	}
 
 	if rec.GDriveFileID != "" {

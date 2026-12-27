@@ -151,7 +151,9 @@ async function loadDay() {
     if (request !== state.request) return;
     state.segments = segments;
     render();
+    const unsure = segments.filter((s) => s.time_uncertain).length;
     $('status').textContent = segments.length ? `${segments.length} potongan rekaman.` : 'Tidak ada rekaman pada tanggal ini.';
+    if (unsure) $('status').textContent += ` ${unsure} di antaranya (kuning) jamnya tidak pasti.`;
     // Potongan pertama bisa mulai sebelum tengah malam: tampilkan dari awal hari.
     if (segments.length) play(0, Math.max(0, (state.day.from - Date.parse(segments[0].started_at)) / 1000), false);
   } catch (err) {
@@ -162,8 +164,8 @@ async function loadDay() {
 }
 
 function render() {
-  const bars = layout(state.segments, state.day.from, state.day.to).map(({ leftPct, widthPct }) => {
-    const bar = element('div', 'absolute inset-y-0 min-w-px bg-sky-600');
+  const bars = layout(state.segments, state.day.from, state.day.to).map(({ leftPct, widthPct, uncertain }) => {
+    const bar = element('div', `absolute inset-y-0 min-w-px ${uncertain ? 'bg-amber-500' : 'bg-sky-600'}`);
     bar.style.left = `${leftPct}%`;
     bar.style.width = `${widthPct}%`;
     return bar;
