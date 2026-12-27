@@ -285,10 +285,24 @@ func TestLiveAuthWaitsForPublisher(t *testing.T) {
 		t.Errorf("menunggu: %d sesudah %d tanya", code, asked.Load())
 	}
 	// STB mati: tetap dijawab, MediaMTX yang bilang tidak ada siaran.
-	w.srv.LiveWait = 300 * time.Millisecond
+	w.srv.LiveWait = time.Second
 	asked.Store(-1000)
-	began := time.Now()
-	if code := auth(); code != 200 || time.Since(began) > 3*time.Second {
-		t.Errorf("STB mati: %d sesudah %v", code, time.Since(began))
+	took := func() time.Duration {
+		began := time.Now()
+		if code := auth(); code != 200 {
+			t.Errorf("STB mati: %d", code)
+		}
+		return time.Since(began)
+	}
+	if d := took(); d < time.Second || d > 3*time.Second {
+		t.Errorf("permintaan pertama menunggu %v", d)
+	}
+	// Sumber lain yang dicoba pemutar sesudahnya tidak ikut menunggu, supaya gagalnya cepat terlihat.
+	if d := took(); d > 500*time.Millisecond {
+		t.Errorf("permintaan berikutnya menunggu %v", d)
+	}
+	w.now = w.now.Add(time.Minute)
+	if d := took(); d < time.Second {
+		t.Errorf("semenit kemudian harus menunggu lagi, hanya %v", d)
 	}
 }

@@ -22,6 +22,28 @@ const (
 type watchers struct {
 	mu   sync.Mutex
 	seen map[int64]time.Time
+	dead map[string]time.Time // path yang baru saja ditunggu sia-sia
+}
+
+// gaveUp mencatat (at tidak nol) atau menghapus path yang siarannya tidak kunjung ada.
+func (w *watchers) gaveUp(path string, at time.Time) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.dead == nil {
+		w.dead = map[string]time.Time{}
+	}
+	if at.IsZero() {
+		delete(w.dead, path)
+		return
+	}
+	w.dead[path] = at
+}
+
+// stillDead: tidak perlu ditunggu lagi, supaya pemutar cepat menampilkan bahwa kameranya mati.
+func (w *watchers) stillDead(path string, now time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return now.Sub(w.dead[path]) <= watchFresh
 }
 
 func (w *watchers) mark(camera int64, now time.Time) {
@@ -39,7 +61,8 @@ func (w *watchers) fresh(camera int64, now time.Time) bool {
 	return now.Sub(w.seen[camera]) <= watchFresh
 }
 
-// awaitPublisher menahan sampai siaran path siap, atau waktunya habis.
+// awaitPublisher menahan sampai siaran path siap, atau waktunya habis. Path yang baru saja
+// ditunggu sia-sia hanya diperiksa sekali.
 func (s *Server) awaitPublisher(ctx context.Context, path string) {
 	if s.Cfg.MediaMTXAPI == "" {
 		return
@@ -50,13 +73,22 @@ func (s *Server) awaitPublisher(ctx context.Context, path string) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	dead := s.watched.stillDead(path, s.Now())
 	for {
 		var p struct{ Ready bool }
 		if s.mediaAPI(ctx, "GET", "/v3/paths/get/"+path, &p) == nil && p.Ready {
+			s.watched.gaveUp(path, time.Time{})
+			return
+		}
+		if dead {
 			return
 		}
 		select {
 		case <-ctx.Done():
+			// Penonton yang pergi sebelum waktunya bukan bukti kameranya mati.
+			if ctx.Err() == context.DeadlineExceeded {
+				s.watched.gaveUp(path, s.Now())
+			}
 			return
 		case <-time.After(250 * time.Millisecond):
 		}
