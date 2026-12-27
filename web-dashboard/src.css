@@ -1,6 +1,7 @@
 @import "tailwindcss" source(none);
 @source "./public/*.html";
 @source "./public/*.js";
+/* public/vendor sengaja tidak dipindai. */
 
 /* Warna dan huruf rancangan yang sudah disetujui pemilik (PRD bab 8). */
 @theme {

@@ -17,6 +17,8 @@ const MESSAGES = {
   email_taken: 'Email itu sudah dipakai.',
   not_yourself: 'Tidak bisa dilakukan pada akun Anda sendiri.',
   invalid_slug: 'Slug hanya huruf kecil, angka, dan tanda hubung.',
+  invalid_ip: 'IP tidak sah. Contoh: 10.10.0.11.',
+  ip_taken: 'IP itu sudah dipakai gedung lain.',
   invalid_timezone: 'Zona waktu tidak dikenal. Contoh: Asia/Jakarta.',
   slug_taken: 'Slug itu sudah dipakai.',
   has_cameras: 'Gedung masih punya kamera. Hapus kameranya dulu.',

@@ -1,0 +1,40 @@
+# Gerbang HTTPS VPS. Ganti domain lewat CCTV_SITE; sertifikat diurus Caddy sendiri.
+{
+	admin {$CADDY_ADMIN:localhost:2019}
+}
+
+{$CCTV_SITE:cctv.contoh.id} {
+	# Hanya untuk MediaMTX di mesin ini, tidak pernah dari internet.
+	handle /api/live/mediamtx-auth {
+		respond 404
+	}
+
+	# Setiap permintaan live diperiksa dulu; awalan baru dibuang SESUDAH diperiksa (karena itu "route").
+	handle /live/* {
+		route {
+			forward_auth {$CCTV_API:127.0.0.1:8080} {
+				uri /api/live/auth
+			}
+			uri strip_prefix /live
+			reverse_proxy {$CCTV_HLS:127.0.0.1:8888} {
+				# MediaMTX mengalihkan ke alamat tanpa awalan.
+				header_down Location "^/" "/live/"
+			}
+		}
+	}
+	handle /webrtc/* {
+		route {
+			forward_auth {$CCTV_API:127.0.0.1:8080} {
+				uri /api/live/auth
+			}
+			uri strip_prefix /webrtc
+			reverse_proxy {$CCTV_WHEP:127.0.0.1:8889} {
+				header_down Location "^/" "/webrtc/"
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy {$CCTV_API:127.0.0.1:8080}
+	}
+}

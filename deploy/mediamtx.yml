@@ -1,0 +1,43 @@
+# MediaMTX di VPS. Nilai bisa ditimpa lewat variabel MTX_..., mis. MTX_WEBRTCADDITIONALHOSTS.
+logLevel: warn
+
+# Siapa boleh menyiarkan dan menonton diputuskan cctv-server.
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8080/api/live/mediamtx-auth
+# API hanya didengar di mesin ini (dipakai cctv-server untuk memutus penonton).
+authHTTPExclude:
+  - action: api
+
+api: true
+apiAddress: 127.0.0.1:9997
+
+# RTSP hanya lewat WireGuard: di sinilah STB menyiarkan.
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: 10.10.0.1:8554
+
+hls: true
+hlsAddress: 127.0.0.1:8888
+hlsVariant: fmp4
+hlsSegmentDuration: 1s
+
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: :8189
+
+rtmp: false
+srt: false
+moq: false
+
+paths:
+  # Versi H.264 untuk perangkat yang tidak bisa H.265. Hanya berjalan selagi ada yang menonton.
+  # CCTV_RTSP = alamat RTSP server ini, sama dengan rtspAddress.
+  "~^([a-z0-9-]+/[a-z0-9-]+)_h264$":
+    runOnDemand: >-
+      ffmpeg -nostdin -hide_banner -loglevel error -rtsp_transport tcp -i rtsp://$CCTV_RTSP/$G1
+      -c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 30 -bf 0 -c:a copy
+      -f rtsp -rtsp_transport tcp rtsp://$CCTV_RTSP/$MTX_PATH
+    runOnDemandRestart: true
+    runOnDemandStartTimeout: 15s
+    runOnDemandCloseAfter: 10s
+  all_others:

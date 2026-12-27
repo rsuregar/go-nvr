@@ -2,6 +2,7 @@ import { dayRange, layout, segmentAt, nextSegment } from './timeline.js';
 import { $, api, element, statusBadge, handleUnauthorized, Unauthorized } from './ui.js';
 import { loadManage } from './manage.js';
 import { loadDevices } from './devices.js';
+import { setCameras, showLive, focusCamera } from './live.js';
 
 const video = $('video');
 const SPEEDS = [1, 1.5, 2, 4];
@@ -19,6 +20,7 @@ const state = {
 // ---- masuk dan keluar ----
 
 function showLogin() {
+  showLive(false);
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -79,17 +81,22 @@ async function start() {
 
 // ---- halaman ----
 
+const PAGES = ['pantau', 'rekaman', 'kelola', 'perangkat'];
+
 async function route() {
   if (!state.me) return;
   let page = location.hash.slice(1);
-  if (!['kelola', 'perangkat'].includes(page) || (page === 'kelola' && !state.me.can_manage)) page = 'rekaman';
-  for (const name of ['rekaman', 'kelola', 'perangkat']) $(`page-${name}`).hidden = name !== page;
+  if (!PAGES.includes(page) || (page === 'kelola' && !state.me.can_manage)) page = 'pantau';
+  const watching = page === 'pantau' || page === 'rekaman';
+  for (const name of PAGES) $(`page-${name}`).hidden = name !== page;
+  $('watch').hidden = !watching;
   for (const link of document.querySelectorAll('.page-link')) {
     if (link.hash === `#${page}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  $('menu').hidden = page !== 'rekaman';
+  $('menu').hidden = !watching;
   if (page !== 'rekaman') video.pause();
+  showLive(page === 'pantau');
   if (page === 'kelola') await loadManage(state.me);
   else if (page === 'perangkat') await loadDevices();
   else await loadTree(); // kamera dan izin bisa berubah sejak terakhir dibuka
@@ -103,6 +110,7 @@ async function loadTree() {
   const tree = $('tree');
   const workspaces = await api('/api/workspaces');
   const lists = await Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`)));
+  setCameras(workspaces.flatMap((workspace, i) => lists[i].map((cam) => ({ ...cam, workspace }))));
   tree.replaceChildren();
   workspaces.forEach((workspace, i) => {
     const group = element('details', 'mb-1');
@@ -113,7 +121,13 @@ async function loadTree() {
       button.type = 'button';
       button.append(element('span', '', cam.name), statusBadge(cam, workspace.node));
       if (state.camera?.id === cam.id) button.setAttribute('aria-current', 'true');
-      button.addEventListener('click', () => selectCamera(button, { id: cam.id, name: cam.name, can_download: cam.can_download, workspace }));
+      button.addEventListener('click', () => {
+        if (!$('page-pantau').hidden) {
+          closeTree();
+          return focusCamera(cam.id);
+        }
+        selectCamera(button, { id: cam.id, name: cam.name, can_download: cam.can_download, workspace });
+      });
       group.append(button);
     }
     tree.append(group);
@@ -126,11 +140,15 @@ $('menu').addEventListener('click', () => {
   $('menu').setAttribute('aria-expanded', String(open));
 });
 
+function closeTree() {
+  $('tree').classList.add('hidden');
+  $('menu').setAttribute('aria-expanded', 'false');
+}
+
 function selectCamera(button, camera) {
   for (const b of document.querySelectorAll('.camera')) b.removeAttribute('aria-current');
   button.setAttribute('aria-current', 'true');
-  $('tree').classList.add('hidden');
-  $('menu').setAttribute('aria-expanded', 'false');
+  closeTree();
   state.camera = camera;
   $('title').textContent = `${camera.workspace.name} - ${camera.name}`;
   if (!$('date').value) $('date').value = today(camera.workspace.timezone);
@@ -298,5 +316,10 @@ $('timeline').addEventListener('keydown', (e) => {
     if (previous >= 0) play(previous, Math.max(0, state.segments[previous].duration_ms / 1000 - 10));
   }
 });
+
+// Status dan izin kamera bisa berubah selagi Pantau dibiarkan terbuka.
+setInterval(() => {
+  if (state.me && !$('app').hidden && !$('page-pantau').hidden && !document.hidden) loadTree().catch(() => {});
+}, 30000);
 
 start();

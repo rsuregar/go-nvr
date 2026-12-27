@@ -28,6 +28,7 @@
       <button id="menu" type="button" class="rounded border border-zinc-700 px-2 py-1 md:hidden" aria-controls="tree" aria-expanded="false">Kamera</button>
       <strong>CCTV</strong>
       <nav aria-label="Halaman" class="flex gap-1">
+        <a href="#pantau" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Pantau</a>
         <a href="#rekaman" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Rekaman</a>
         <a id="manage-link" href="#kelola" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night" hidden>Kelola</a>
         <a href="#perangkat" class="page-link rounded px-2 py-1 aria-[current=page]:bg-accent aria-[current=page]:text-night">Perangkat</a>
@@ -36,10 +37,27 @@
       <button id="logout" type="button" class="ml-auto rounded border border-zinc-700 px-2 py-1 sm:ml-0">Keluar</button>
     </header>
 
-    <div id="page-rekaman" class="md:flex">
+    <div id="watch" class="md:flex">
       <nav id="tree" aria-label="Daftar kamera" class="hidden border-b border-zinc-800 p-2 md:block md:min-h-[calc(100vh-3rem)] md:w-56 md:shrink-0 md:border-r md:border-b-0"></nav>
 
-      <section class="min-w-0 flex-1 p-3">
+      <section id="page-pantau" aria-label="Pantau" class="min-w-0 flex-1 p-3" hidden>
+        <div class="mb-2 flex flex-wrap items-center gap-2">
+          <div id="live-sizes" role="group" aria-label="Jumlah kamera per halaman" class="flex flex-wrap gap-1"></div>
+          <button id="live-back" type="button" class="rounded border border-accent px-3 py-1" hidden>Kembali ke kisi</button>
+          <div class="ml-auto flex items-center gap-2">
+            <button id="live-prev" type="button" aria-label="Halaman sebelumnya" class="rounded border border-zinc-700 px-3 py-1 disabled:opacity-40">&#9664;</button>
+            <span id="live-page" role="status" class="tabular-nums text-zinc-300"></span>
+            <button id="live-next" type="button" aria-label="Halaman berikutnya" class="rounded border border-zinc-700 px-3 py-1 disabled:opacity-40">&#9654;</button>
+            <button id="live-full" type="button" class="rounded border border-zinc-700 px-3 py-1">Layar penuh</button>
+          </div>
+        </div>
+        <div id="live-stage" class="h-[calc(100dvh-10rem)] min-h-64 bg-night">
+          <div id="live-grid" class="grid h-full gap-1"></div>
+          <p id="live-empty" class="text-zinc-400" hidden>Belum ada kamera yang bisa Anda lihat.</p>
+        </div>
+      </section>
+
+      <section id="page-rekaman" class="min-w-0 flex-1 p-3" hidden>
         <div class="mb-2 flex flex-wrap items-baseline justify-between gap-2">
           <h2 id="title" class="font-semibold">Pilih kamera</h2>
           <span id="clock" class="font-mono tabular-nums text-zinc-300"></span>

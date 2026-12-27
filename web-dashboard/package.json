@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "build": "tailwindcss -i src.css -o public/styles.css --minify"
+    "build": "tailwindcss -i src.css -o public/styles.css --minify && cp node_modules/hls.js/dist/hls.min.mjs public/vendor/hls.mjs && cp node_modules/hls.js/LICENSE public/vendor/hls.LICENSE"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",
