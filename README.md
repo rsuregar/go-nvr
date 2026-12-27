@@ -26,6 +26,8 @@ testkit/e2e.sh --keep       # biarkan menyala untuk dicoba di browser
 
 ## Menghubungkan Google Drive
 
+Langkah rinci: [panduan Google Drive](docs/panduan-google-drive.md).
+
 1. Di Google Cloud Console buat proyek, aktifkan **Google Drive API**.
 2. Layar persetujuan OAuth: status **In production** (status *Testing* membuat token mati setelah 7 hari).
 3. Scope: `https://www.googleapis.com/auth/drive.file` (server hanya bisa melihat file buatannya sendiri).
