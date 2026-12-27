@@ -1,4 +1,4 @@
--- Tahap 1. Dimuat ke database kosong yang sudah dipilih:
+-- Skema. Dimuat ke database kosong yang sudah dipilih:
 --   mariadb cctv_platform < database/schema.sql
 -- Semua waktu disimpan dalam UTC.
 
@@ -70,4 +70,23 @@ CREATE TABLE recordings (
     created_at     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     INDEX idx_recordings_time (camera_id, started_at),
     CONSTRAINT fk_recordings_camera FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE workspace_permissions (
+    user_id      BIGINT NOT NULL,
+    workspace_id BIGINT NOT NULL,
+    role         ENUM('admin','viewer') NOT NULL,
+    can_download TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, workspace_id),
+    CONSTRAINT fk_wp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_wp_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE camera_permissions (
+    user_id      BIGINT NOT NULL,
+    camera_id    BIGINT NOT NULL,
+    can_download TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, camera_id),
+    CONSTRAINT fk_cp_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cp_camera FOREIGN KEY (camera_id) REFERENCES cameras(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
