@@ -26,6 +26,8 @@ const MESSAGES = {
   invalid_rtsp_url: 'URL kamera harus diawali rtsp:// dan tanpa spasi.',
   code_taken: 'Kode kamera itu sudah dipakai di gedung ini.',
   user_not_found: 'Tidak ada user aktif dengan email itu.',
+  invalid_pair_code: 'Kode tidak cocok atau sudah kedaluwarsa. Lihat kode yang sedang tampil di TV.',
+  too_many_attempts: 'Terlalu banyak percobaan. Coba lagi 10 menit lagi.',
   forbidden: 'Anda tidak berhak melakukan ini.',
   not_found: 'Data tidak ditemukan. Muat ulang halaman.',
 };

@@ -36,6 +36,10 @@ type Server struct {
 	loginMu    sync.Mutex
 	emailLimit *auth.Limiter
 	ipLimit    *auth.Limiter
+
+	pairs          pairings
+	pairStartLimit *auth.Limiter // permintaan kode TV per alamat
+	pairCodeLimit  *auth.Limiter // tebakan kode per akun
 }
 
 type route struct {
@@ -53,6 +57,9 @@ func (s *Server) routes() []route {
 		{"GET /api/me", s.requireUser(s.me)},
 		{"GET /api/me/devices", s.requireUser(s.myDevices)},
 		{"DELETE /api/me/devices/{id}", s.requireUser(s.revokeMyDevice)},
+		{"POST /api/auth/device", s.startPairing},
+		{"POST /api/auth/device/approve", s.requireUser(s.approvePairing)},
+		{"POST /api/auth/device/token", s.claimPairing},
 		{"GET /api/users", s.requireRoot(s.users)},
 		{"POST /api/users", s.requireRoot(s.createUser)},
 		{"PATCH /api/users/{id}", s.requireRoot(s.updateUser)},
@@ -91,6 +98,8 @@ func (s *Server) Handler() http.Handler {
 	s.shotSlots = make(chan struct{}, maxSnapshots)
 	s.emailLimit = auth.NewLimiter(5, 15*time.Minute, s.Now)
 	s.ipLimit = auth.NewLimiter(20, 15*time.Minute, s.Now)
+	s.pairStartLimit = auth.NewLimiter(10, pairLife, s.Now)
+	s.pairCodeLimit = auth.NewLimiter(10, pairLife, s.Now)
 
 	mux := http.NewServeMux()
 	for _, r := range s.routes() {

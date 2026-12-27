@@ -186,6 +186,7 @@ func TestEveryRouteGuarded(t *testing.T) {
 	rootOnly := func(code int) [8]int { return [8]int{401, code, 403, 403, 403, 403, 403, 403} }
 	table := map[string]row{
 		"GET /api/me":                          {"/api/me", nil, everyone},
+		"POST /api/auth/device/approve":        {"/api/auth/device/approve", map[string]any{"user_code": "BBBB-BBBB"}, [8]int{401, 404, 404, 404, 404, 404, 404, 403}},
 		"GET /api/me/devices":                  {"/api/me/devices", nil, everyone},
 		"DELETE /api/me/devices/{id}":          {"/api/me/devices/999999", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 403}},
 		"GET /api/users":                       {"/api/users", nil, rootOnly(200)},
@@ -215,6 +216,7 @@ func TestEveryRouteGuarded(t *testing.T) {
 	}
 	// Login dan logout terbuka; /api/edge memakai kunci STB, diuji terpisah.
 	open := map[string]bool{"POST /api/auth/login": true, "POST /api/auth/logout": true,
+		"POST /api/auth/device": true, "POST /api/auth/device/token": true, // TV belum punya sesi: TestPairTV
 		"POST /api/live/mediamtx-auth": true, // hanya dari mesin ini: TestMediaMTXAuth
 		"GET /healthz":                 true}
 	for _, r := range w.srv.routes() {

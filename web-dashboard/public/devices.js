@@ -31,6 +31,23 @@ export async function deviceList(base, report) {
   return list;
 }
 
+$('pair-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const message = $('pair-message');
+  message.textContent = '';
+  try {
+    await api('/api/auth/device/approve', { method: 'POST', body: { user_code: form.elements.namedItem('code').value } });
+    form.reset();
+    message.className = 'text-green-400';
+    message.textContent = 'TV disetujui. Beberapa detik lagi TV masuk sendiri.';
+    setTimeout(loadDevices, 8000); // TV mengambil sesinya paling lama 5 detik lagi
+  } catch (err) {
+    message.className = 'text-red-400';
+    message.textContent = err.message;
+  }
+});
+
 export async function loadDevices() {
   const report = (err) => { $('devices-error').textContent = err.message; };
   $('devices-error').textContent = '';

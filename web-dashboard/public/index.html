@@ -129,6 +129,16 @@
       <h2 class="text-base font-semibold">Perangkat yang sedang masuk</h2>
       <p id="devices-error" role="alert" class="text-red-400 empty:hidden"></p>
       <div id="devices-list" class="mt-2"></div>
+
+      <form id="pair-form" class="mt-6 space-y-2 rounded-lg border border-zinc-800 bg-zinc-900 p-4">
+        <h2 class="text-base font-semibold">Pasang TV</h2>
+        <label class="block">Kode di layar TV
+          <input name="code" required maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH" class="mt-1 w-full rounded border border-zinc-700 bg-night px-2 py-2 font-mono text-lg uppercase">
+        </label>
+        <p class="text-xs text-zinc-500">TV yang disetujui hanya bisa menonton kamera yang boleh Anda lihat. Setujui hanya TV yang ada di depan Anda.</p>
+        <p id="pair-message" role="status" class="empty:hidden"></p>
+        <button class="rounded bg-accent px-3 py-1.5 font-medium text-night">Setujui TV</button>
+      </form>
     </main>
   </div>
 

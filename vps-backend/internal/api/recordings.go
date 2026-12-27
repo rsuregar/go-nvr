@@ -181,6 +181,11 @@ func WithWeb(api http.Handler, dir string) http.Handler {
 			api.ServeHTTP(w, r)
 			return
 		}
+		// Alamat yang ditulis di layar TV saat dipasang.
+		if r.URL.Path == "/pair" {
+			http.Redirect(w, r, "/#perangkat", http.StatusFound)
+			return
+		}
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")

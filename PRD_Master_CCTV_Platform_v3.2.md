@@ -107,7 +107,7 @@ Pemilik menyerahkan pilihan ke perancang; dipilih A karena STB mudah diambil ora
 - `POST /api/auth/login` memeriksa bcrypt. Percobaan dibatasi per IP dan per email.
 - **Token sesi acak di database, bukan JWT (U).** TV dan HP login berbulan-bulan, jadi akses harus bisa dicabut kapan saja. Hanya hash yang disimpan.
 - Web: cookie `HttpOnly; Secure; SameSite=Strict`. HP dan TV: header `Bearer`. Masa hidup sejak terakhir dipakai: web 7 hari, HP dan TV 90 hari.
-- **Login TV dengan kode (U)**, karena mengetik password dengan remote menyusahkan: TV menampilkan kode 8 huruf, user yang sudah login membuka `/pair` di web, mengetik kode, lalu menyetujui. Kode berlaku 10 menit, sekali pakai. Hak TV sama dengan akun yang menyetujui, tetapi sesi TV **hanya boleh menonton**: tidak bisa mengubah data, melihat URL RTSP, atau mengunduh.
+- **Login TV dengan kode (U)**, karena mengetik password dengan remote menyusahkan: TV menampilkan kode 8 huruf, user yang sudah login membuka `/pair` di web, mengetik kode, lalu menyetujui. Kode berlaku 10 menit, sekali pakai, disimpan di memori server (bukan tabel): bila server dimulai ulang, TV meminta kode baru. Hak TV sama dengan akun yang menyetujui, tetapi sesi TV **hanya boleh menonton**: tidak bisa mengubah data, melihat URL RTSP, atau mengunduh.
 - User melihat daftar perangkatnya dan bisa mencabut. Super Admin bisa mencabut milik siapa pun.
 - Super Admin pertama dibuat dengan `cctv-server create-admin`, bukan di `schema.sql`.
 
@@ -241,7 +241,6 @@ Semua waktu disimpan UTC. Ditampilkan memakai zona waktu gedung, bawaan `Asia/Ja
 |---|---|
 | `users` | `name`, `email` unik, `password_hash`, `is_super_admin`, `disabled_at` |
 | `sessions` | `user_id`, `token_hash` unik, `kind` (web/mobile/tv), `device_name`, `last_used_at`, `expires_at` |
-| `device_codes` | `user_code_hash`, `device_code_hash`, `approved_by`, `expires_at`, `used_at` |
 | `workspaces` | `slug` unik dan tidak bisa diubah, `name`, `timezone`, `edge_key_hash` |
 | `cameras` | `workspace_id`, `camera_code`, `name`, `rtsp_url`, `rtsp_sub_url`, `is_active`, `main_codec`, `sub_codec`, `last_recording_at`, `last_error`; unik (`workspace_id`, `camera_code`) |
 | `workspace_permissions` | `user_id`, `workspace_id`, `role`, `can_download` |
