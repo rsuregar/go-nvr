@@ -29,6 +29,8 @@ type Options struct {
 	StallAfter, RestartDelay time.Duration // nol berarti bawaan 30 dan 5 detik
 	Log                      *slog.Logger
 	OnError                  func(cameraID int64, message string) // pesan sudah disensor
+	FFprobe                  string                               // kosong berarti alamat dipakai apa adanya
+	OnCodec                  func(cameraID int64, main, sub string)
 }
 
 const stopGrace = 5 * time.Second
@@ -57,8 +59,14 @@ func Run(ctx context.Context, cam Camera, o Options, onRun func(runDir string, a
 		o.RestartDelay = 5 * time.Second
 	}
 	log := o.Log.With("camera", cam.Code)
+	source, check := cam, o.FFprobe != ""
 	for ctx.Err() == nil {
-		if err := runOnce(ctx, cam, o, log, onRun); err != nil && ctx.Err() == nil {
+		if check {
+			source.RTSPURL = resolve(ctx, cam, o, log)
+		}
+		recorded, err := runOnce(ctx, source, o, log, onRun)
+		check = o.FFprobe != "" && !recorded // alamat atau codec mungkin berubah
+		if err != nil && ctx.Err() == nil {
 			log.Warn("perekaman berhenti, diulang", "err", Redact(err.Error()))
 			if o.OnError != nil {
 				o.OnError(cam.ID, Redact(err.Error()))
@@ -71,15 +79,43 @@ func Run(ctx context.Context, cam Camera, o Options, onRun func(runDir string, a
 	}
 }
 
-func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun func(string, bool)) (err error) {
+// resolve memeriksa kamera dan melaporkan codecnya. Bila gagal, alamat dari config tetap dipakai.
+func resolve(ctx context.Context, cam Camera, o Options, log *slog.Logger) string {
+	url, main, err := Resolve(ctx, o.FFprobe, cam.RTSPURL, false)
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Warn("kamera tidak bisa diperiksa", "err", err)
+			if o.OnError != nil {
+				o.OnError(cam.ID, err.Error())
+			}
+		}
+		return cam.RTSPURL
+	}
+	if url != cam.RTSPURL {
+		log.Warn("alamat di config tidak jalan, memakai alamat lain", "url", Redact(url))
+	}
+	if o.OnCodec != nil {
+		var sub string
+		if cam.RTSPSubURL != "" {
+			_, sub, _ = Resolve(ctx, o.FFprobe, cam.RTSPSubURL, true)
+		}
+		o.OnCodec(cam.ID, main, sub)
+	}
+	return url
+}
+
+// runOnce mengembalikan recorded bila FFmpeg sempat menulis sesuatu.
+func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun func(string, bool)) (recorded bool, err error) {
 	uid := make([]byte, 8)
 	rand.Read(uid)
 	dir := filepath.Join(o.RecDir, strconv.FormatInt(cam.ID, 10), hex.EncodeToString(uid))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return false, err
 	}
 	onRun(dir, true)
 	defer onRun(dir, false)
+	// Dijalankan sebelum onRun(false): sesudah itu perapih boleh memindahkan file.
+	defer func() { recorded = recorded || dirSize(dir) > 0 }()
 
 	cmd := exec.Command(o.FFmpeg, Args(cam.RTSPURL, dir, o.SegmentSeconds)...)
 	cmd.Env = append(os.Environ(), "TZ=UTC") // nama file memakai UTC
@@ -94,7 +130,7 @@ func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun
 	cmd.Stderr = out
 	cmd.WaitDelay = stopGrace
 	if err := cmd.Start(); err != nil {
-		return err
+		return false, err
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -112,7 +148,7 @@ func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun
 			if err == nil {
 				err = errors.New("stream berakhir")
 			}
-			return err
+			return recorded, err
 		case <-ctx.Done():
 			cmd.Process.Signal(os.Interrupt)
 			select {
@@ -121,14 +157,14 @@ func runOnce(ctx context.Context, cam Camera, o Options, log *slog.Logger, onRun
 				cmd.Process.Kill()
 				<-done
 			}
-			return ctx.Err()
+			return recorded, ctx.Err()
 		case <-tick.C:
 			if now := dirSize(dir); now != size {
-				size, grew = now, time.Now()
+				size, grew, recorded = now, time.Now(), recorded || now > 0
 			} else if time.Since(grew) >= o.StallAfter {
 				cmd.Process.Kill()
 				<-done
-				return errors.New("rekaman tidak bertambah")
+				return recorded, errors.New("rekaman tidak bertambah")
 			}
 		}
 	}

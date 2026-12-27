@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -41,10 +42,33 @@ func main() {
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *path); err != nil {
+	var err error
+	if flag.Arg(0) == "probe" {
+		err = probe(ctx, *path, flag.Arg(1))
+	} else {
+		err = run(ctx, *path)
+	}
+	if err != nil {
 		slog.Error("agen berhenti", "err", err)
 		os.Exit(1)
 	}
+}
+
+// probe memeriksa satu alamat kamera, dipakai saat memasang STB.
+func probe(ctx context.Context, configPath, url string) error {
+	if url == "" {
+		return errors.New("pakai: cctv-agent probe rtsp://admin:KODE@ip:554/ch1/main")
+	}
+	ffprobe := "ffprobe"
+	if cfg, err := config.Load(configPath); err == nil {
+		ffprobe = cfg.FFprobe
+	}
+	found, codec, err := recorder.Resolve(ctx, ffprobe, url, strings.Contains(url, "sub"))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("alamat: %s\ncodec:  %s\n", recorder.Redact(found), codec)
+	return nil
 }
 
 func run(ctx context.Context, configPath string) error {
@@ -67,7 +91,7 @@ func run(ctx context.Context, configPath string) error {
 	outbox, bad := filepath.Join(cfg.DataDir, "outbox"), filepath.Join(cfg.DataDir, "rusak")
 	dropped := filepath.Join(cfg.DataDir, "dibuang")
 	collector := &status.Collector{RecDir: options.RecDir, Outbox: outbox, Bad: bad, CountFile: dropped}
-	options.OnError = collector.OnError
+	options.OnError, options.OnCodec, options.FFprobe = collector.OnError, collector.OnCodec, cfg.FFprobe
 	if n, err := recorder.KillOrphans(ctx, cfg.FFmpeg, options.RecDir); err != nil {
 		slog.Warn("FFmpeg sisa tidak bisa diperiksa", "err", err)
 	} else if n > 0 {
