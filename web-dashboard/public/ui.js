@@ -109,7 +109,8 @@ export function formDialog(title, fields, submit, { onInput, action = 'Simpan' }
     e.preventDefault();
     const values = {};
     for (const field of fields) {
-      const input = form.elements[field.name];
+      // namedItem: elements['length'] adalah jumlah kolom, bukan kolom bernama length.
+      const input = form.elements.namedItem(field.name);
       values[field.name] = field.type === 'checkbox' ? input.checked : input.value;
     }
     save.disabled = true;
