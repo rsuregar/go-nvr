@@ -203,6 +203,42 @@ if [ -z "$real" ]; then
 else
   echo "ok 6 - agen mati paksa: sisa muncul sekali, rekam lanjut (jumlah file Drive tidak dihitung)"
 fi
+# 7. Unggahan putus di tengah: disambung dari byte terakhir, tetap satu file per rekaman.
+if [ -z "$real" ]; then
+  resumed() { curl -sS --max-time 10 "http://127.0.0.1:$drive_port/_resumed"; }
+  before_resume=$(resumed)
+  curl -sSf --max-time 10 -X POST "http://127.0.0.1:$drive_port/_cut?bytes=1000" || fail "atur putus"
+  resumed_more() { [ "$(resumed)" -gt "$before_resume" ]; }
+  until_ok 120 "unggahan yang putus tidak disambung" resumed_more
+  until_ok 30 "jumlah file di Drive beda dengan baris ready" same_count
+  unique_starts || fail "waktu mulai ganda"
+  echo "ok 7 - unggahan putus disambung dari tengah, file Drive = baris ready"
+fi
+
+# 8. Server mati, lalu agen dimulai ulang: tetap merekam dari config tersimpan.
+stop "$server"
+server=
+stop "$agent"
+start_agent
+since=$(date -u +%Y%m%dT%H%M%SZ).mp4 restarted=$(jq -nr 'now|floor')
+recording_again() { [[ "$(newest)" > "$since" ]]; }
+until_ok 40 "agen tidak merekam tanpa server" recording_again
+sleep 12
+start_server
+until_ok 120 "rekaman tanpa server tidak muncul" check --argjson a "$restarted" "$epoch"' any(.[]; t >= $a)'
+unique_starts || fail "waktu mulai ganda"
+echo "ok 8 - agen dimulai ulang saat server mati: tetap merekam, lalu terunggah"
+
+# 9. Heartbeat sampai dan menyebut codec kamera.
+want_codec=$codec
+[ "$codec" = h265 ] && want_codec=hevc
+beat() {
+  [ "$(sql cctv -e "select count(*) from node_status where json_value(data,'\$.disk_total') > 0")" = 1 ] &&
+    [ "$(sql cctv -e "select count(*) from cameras where main_codec='$want_codec' and last_error is null
+      and last_recording_at > utc_timestamp() - interval 3 minute")" = 1 ]
+}
+until_ok 90 "heartbeat tidak sampai atau codec kamera salah" beat
+echo "ok 9 - heartbeat: disk terisi, codec $want_codec, kamera merekam"
 echo "E2E LULUS dalam $SECONDS detik"
 
 if [ -n "$keep" ]; then

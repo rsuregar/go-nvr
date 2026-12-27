@@ -11,6 +11,8 @@ Tanggal: 2026-12-27. Ini catatan keputusan yang diambil saat membangun, beserta 
 
 ## Perlu diketahui pemilik
 
+Dua butir penghapusan 30 hari dan config tersimpan di bawah sudah selesai di Tahap 2.
+
 - STB butuh **FFmpeg 5 atau lebih baru**. Image berbasis Ubuntu 22.04 atau Debian 11 membawa FFmpeg 4.x, dan agen menolak jalan di sana.
 - **Belum ada penghapusan 30 hari.** Sampai Tahap 2, rekaman di Drive terus bertambah.
 - **Setelah listrik mati tanpa internet, STB belum merekam** sampai server bisa dihubungi (simpanan config ada di Tahap 2).
@@ -44,13 +46,13 @@ Tanggal: 2026-12-27. Ini catatan keputusan yang diambil saat membangun, beserta 
 
 | Perilaku sekarang | Kapan |
 |---|---|
-| STB yang menyala saat server mati tidak merekam | Tahap 2 |
-| Jam STB basi membuat waktu rekaman salah, tanpa tanda `time_uncertain` | Tahap 2 |
-| Unggahan putus diulang dari nol; file yang butuh lebih dari 30 menit tidak pernah selesai | Tahap 2 |
-| Disk penuh saat gangguan lama | Tahap 2 |
-| File rusak dan unggahan macet hanya terlihat di log STB | Tahap 2 |
-| Tidak ada retensi dan penanganan Drive penuh | Tahap 2 |
-| Alamat RTSP salah dicoba terus | Tahap 2 |
+| STB yang menyala saat server mati tidak merekam | Sudah dikerjakan di Tahap 2 |
+| Jam STB basi membuat waktu rekaman salah, tanpa tanda `time_uncertain` | Sudah dikerjakan di Tahap 2 |
+| Unggahan putus diulang dari nol; file yang butuh lebih dari 30 menit tidak pernah selesai | Sudah dikerjakan di Tahap 2 |
+| Disk penuh saat gangguan lama | Sudah dikerjakan di Tahap 2 |
+| File rusak dan unggahan macet hanya terlihat di log STB | Sudah dikerjakan di Tahap 2 |
+| Tidak ada retensi dan penanganan Drive penuh | Sudah dikerjakan di Tahap 2 |
+| Alamat RTSP salah dicoba terus | Sudah dikerjakan di Tahap 2 |
 | `seed` tidak bisa menambah kamera kedua di satu gedung | Tahap 3 |
 | Lima sandi salah mengunci email 15 menit, juga untuk sandi benar | Sesuai rencana |
 | Pesan "H.265" juga muncul untuk gagal putar lain | Sesuai rencana |
@@ -59,8 +61,8 @@ Tanggal: 2026-12-27. Ini catatan keputusan yang diambil saat membangun, beserta 
 
 ## Perbaikan kecil yang ditunda
 
-- `token.json` yang tidak bisa ditulis ulang membuat semua panggilan Drive gagal setelah sekitar satu jam (`vps-backend/internal/drive/oauth.go`).
-- Penyegaran token tidak punya batas waktu; bila menggantung, unggahan dan playback ikut tertahan.
+- (Sudah di Tahap 2) `token.json` yang tidak bisa ditulis ulang membuat semua panggilan Drive gagal setelah sekitar satu jam (`vps-backend/internal/drive/oauth.go`).
+- (Sudah di Tahap 2) Penyegaran token tidak punya batas waktu; bila menggantung, unggahan dan playback ikut tertahan.
 - `seed` tidak atomik: gagal di kamera meninggalkan gedung tanpa kunci.
 - Daftar rekaman hari ini hanya dimuat sekali; rekaman baru muncul setelah kamera dipilih ulang.
 - Garis waktu 24 jam belum bisa diperbesar (1 piksel sekitar 2 menit).

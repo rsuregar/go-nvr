@@ -35,6 +35,7 @@ type Fake struct {
 	uploads       map[string]*file
 	corrupt       bool
 	cut           int64
+	resumed       int
 	tokenOnUpload bool
 	fail          int
 	limit, usage  int64
@@ -102,6 +103,12 @@ func (f *Fake) RequireTokenOnUpload() { f.set(func() { f.tokenOnUpload = true })
 
 // Fail membuat semua panggilan API dibalas status ini; 0 kembali normal.
 func (f *Fake) Fail(code int) { f.set(func() { f.fail = code }) }
+
+// Resumed menghitung unggahan yang disambung dari tengah.
+func (f *Fake) Resumed() (n int) {
+	f.set(func() { n = f.resumed })
+	return n
+}
 
 // SetQuota mengatur angka yang dilaporkan about.get; limit 0 berarti tanpa batas.
 func (f *Fake) SetQuota(limit, usage int64) { f.set(func() { f.limit, f.usage = limit, usage }) }
@@ -243,6 +250,9 @@ func (f *Fake) put(w http.ResponseWriter, r *http.Request) {
 	cut := f.cut > 0 && int64(len(data)) > f.cut
 	if cut {
 		data, f.cut = data[:f.cut], 0
+	}
+	if start > 0 {
+		f.resumed++
 	}
 	u.data = append(u.data, data...)
 	if cut {

@@ -1,7 +1,7 @@
 # CCTV multi-gedung
 
 Rekaman kamera di tiap gedung diunggah ke Google Drive dan diputar lewat web.
-Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (satu kamera, rekam, unggah, putar ulang di web).
+Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (rekam, unggah, putar ulang di web) dan Tahap 2 (tahan banting).
 
 | Folder | Isi |
 |---|---|
@@ -19,7 +19,7 @@ Perlu Go 1.26, FFmpeg 5+, MediaMTX, MariaDB, Node, `jq`, `curl`, `htpasswd`.
 (cd vps-backend && ../testkit/testdb.sh go test ./...)
 (cd edge-stb-agent && go test ./...)
 (cd web-dashboard && node --test)
-testkit/e2e.sh              # kamera H.264 + AAC, sekitar 2 menit
+testkit/e2e.sh              # kamera H.264 + AAC, sekitar 4 menit
 testkit/e2e.sh h265 g711    # kamera H.265 + G.711
 testkit/e2e.sh --keep       # biarkan menyala untuk dicoba di browser
 ```
@@ -61,6 +61,8 @@ WEB_DIR=../web-dashboard/public go run ./cmd/cctv-server serve
 
 `seed` mencetak kunci STB satu kali. Ia pengganti sementara halaman Kelola (Tahap 3).
 
+**Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
+
 Pengaturan lain: `LISTEN_ADDR` (bawaan `127.0.0.1:8080`), `DRIVE_CLIENT_FILE`, `DRIVE_TOKEN_FILE`, `DRIVE_ROOT_NAME` (bawaan `CCTV`).
 `COOKIE_SECURE=false` hanya untuk mencoba tanpa HTTPS.
 
@@ -72,3 +74,17 @@ make build-arm64   # hasil: bin/cctv-agent-arm64
 ```
 
 Salin `config.example.json` ke `/etc/cctv-agent/config.json`, isi alamat server dan kunci STB, lalu `chmod 600`. STB perlu FFmpeg 5 atau lebih baru.
+
+Periksa kamera saat memasang (mencetak alamat yang jalan dan codecnya):
+
+```bash
+cctv-agent probe 'rtsp://admin:KODE@192.168.1.20:554/ch1/main'
+```
+
+Saat ada gangguan, agen:
+
+- tetap merekam dari config tersimpan (`data_dir/cameras.json`) walau server mati atau listrik baru menyala;
+- melanjutkan unggahan yang putus dari byte terakhir;
+- membuang potongan tertua yang belum terunggah bila sisa disk di bawah 10%, dan menghitungnya;
+- memberi tanda pada rekaman bila jam belum tersinkron setelah menunggu 2 menit, lalu mengoreksi waktunya;
+- melapor ke server tiap 60 detik (antrean, disk, codec, error kamera).
