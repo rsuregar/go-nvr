@@ -23,6 +23,7 @@ import (
 	"github.com/rsuregar/go-nvr/vps-backend/internal/config"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/drive"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/drive/drivetest"
+	"github.com/rsuregar/go-nvr/vps-backend/internal/retention"
 	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
 )
 
@@ -69,6 +70,7 @@ func serve(ctx context.Context, _ []string) error {
 	} else if dc, err = drive.NewClient(context.WithoutCancel(ctx), cfg.DriveClientFile, cfg.DriveTokenFile); err != nil {
 		return err
 	}
+	go runRetention(ctx, &retention.Job{Store: s, Drive: dc, Days: cfg.RetentionDays, Now: time.Now})
 	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now}).Handler()
 	if cfg.WebDir != "" {
 		handler = api.WithWeb(handler, cfg.WebDir)
@@ -90,6 +92,26 @@ func serve(ctx context.Context, _ []string) error {
 		return srv.Close()
 	}
 	return nil
+}
+
+// runRetention jalan saat mulai, lalu tiap jam, sampai server berhenti.
+func runRetention(ctx context.Context, job *retention.Job) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		r, err := job.Run(ctx)
+		if r.Expired+r.Early > 0 {
+			slog.Info("rekaman lama dihapus", "kedaluwarsa", r.Expired, "lebih_awal_karena_drive_penuh", r.Early)
+		}
+		if err != nil && ctx.Err() == nil {
+			slog.Error("hapus otomatis gagal", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 func createAdmin(ctx context.Context, args []string) error {

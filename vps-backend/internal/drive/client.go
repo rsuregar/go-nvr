@@ -138,6 +138,18 @@ func (c *Client) Stat(ctx context.Context, id string) (FileInfo, error) {
 	return FileInfo{ID: out.ID, Size: out.Size, MD5: out.MD5Checksum, Trashed: out.Trashed}, err
 }
 
+// Quota mengembalikan batas dan pemakaian penyimpanan akun. limit nol berarti tanpa batas.
+func (c *Client) Quota(ctx context.Context) (limit, usage int64, err error) {
+	var out struct {
+		StorageQuota struct {
+			Limit int64 `json:",string"`
+			Usage int64 `json:",string"`
+		}
+	}
+	err = c.call(ctx, "GET", c.APIBase+"/about?fields=storageQuota", nil, &out)
+	return out.StorageQuota.Limit, out.StorageQuota.Usage, err
+}
+
 // Delete menghapus permanen. File yang sudah tidak ada dianggap berhasil.
 func (c *Client) Delete(ctx context.Context, id string) error {
 	err := c.call(ctx, "DELETE", c.file(id), nil, nil)

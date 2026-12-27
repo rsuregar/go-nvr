@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 )
 
 type Config struct {
@@ -17,6 +18,7 @@ type Config struct {
 	DriveTokenFile  string
 	DriveRootName   string
 	DriveFakeURL    string // hanya untuk tes, wajib loopback
+	RetentionDays   int
 }
 
 // Load membaca pengaturan dan mewajibkan database.
@@ -28,6 +30,12 @@ func Load() (Config, error) {
 	if c.DriveFakeURL != "" && !isLoopback(c.DriveFakeURL) {
 		return c, errors.New("DRIVE_FAKE_URL hanya boleh ke mesin ini")
 	}
+	// Salah ketik tidak boleh berubah menjadi penghapusan: tolak, jangan menebak.
+	days, err := strconv.Atoi(env("RETENTION_DAYS", "30"))
+	if err != nil || days < 1 {
+		return c, errors.New("RETENTION_DAYS harus angka 1 atau lebih")
+	}
+	c.RetentionDays = days
 	return c, nil
 }
 

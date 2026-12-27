@@ -78,3 +78,28 @@ func (s *Store) ReadyRecordings(ctx context.Context, cameraID int64, from, to ti
 		cameraID, from.UTC().Add(-maxSegment), to.UTC(), from.UTC())
 	return collect(rows, err, scanRecording)
 }
+
+// effectiveTime adalah waktu yang menentukan umur rekaman. Jam STB yang belum tersinkron tidak
+// dipercaya, supaya rekaman baru tidak langsung dianggap lama.
+const effectiveTime = `IF(time_uncertain, COALESCE(uploaded_at, created_at), started_at)`
+
+// ExpiredRecordings mengembalikan rekaman yang lebih tua dari before. Unggahan yang belum selesai
+// dihitung sejak dicatat, karena STB mungkin masih mengirim rekaman lama.
+func (s *Store) ExpiredRecordings(ctx context.Context, before time.Time, limit int) ([]Recording, error) {
+	rows, err := s.db.QueryContext(ctx, recordingCols+
+		`WHERE (status = 'ready' AND `+effectiveTime+` < ?) OR (status <> 'ready' AND created_at < ? AND started_at < ?)
+		 ORDER BY started_at, id LIMIT ?`, before.UTC(), before.UTC(), before.UTC(), limit)
+	return collect(rows, err, scanRecording)
+}
+
+// OldestRecordings mengembalikan rekaman siap yang lebih tua dari before, tertua lebih dulu.
+func (s *Store) OldestRecordings(ctx context.Context, before time.Time, limit int) ([]Recording, error) {
+	rows, err := s.db.QueryContext(ctx, recordingCols+
+		`WHERE status = 'ready' AND `+effectiveTime+` < ? ORDER BY `+effectiveTime+`, id LIMIT ?`, before.UTC(), limit)
+	return collect(rows, err, scanRecording)
+}
+
+func (s *Store) DeleteRecording(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM recordings WHERE id = ?`, id)
+	return err
+}

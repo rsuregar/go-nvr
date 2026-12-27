@@ -37,6 +37,7 @@ type Fake struct {
 	cut           int64
 	tokenOnUpload bool
 	fail          int
+	limit, usage  int64
 }
 
 func New() *Fake { return &Fake{files: map[string]*file{}, uploads: map[string]*file{}} }
@@ -102,6 +103,9 @@ func (f *Fake) RequireTokenOnUpload() { f.set(func() { f.tokenOnUpload = true })
 // Fail membuat semua panggilan API dibalas status ini; 0 kembali normal.
 func (f *Fake) Fail(code int) { f.set(func() { f.fail = code }) }
 
+// SetQuota mengatur angka yang dilaporkan about.get; limit 0 berarti tanpa batas.
+func (f *Fake) SetQuota(limit, usage int64) { f.set(func() { f.limit, f.usage = limit, usage }) }
+
 // Remove menghapus file atau folder seolah dilakukan orang di Drive.
 func (f *Fake) Remove(id string) { f.set(func() { delete(f.files, id) }) }
 
@@ -152,6 +156,14 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id, isFile := strings.CutPrefix(r.URL.Path, "/drive/v3/files/")
 	switch {
+	case r.URL.Path == "/drive/v3/about":
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		quota := map[string]string{"usage": strconv.FormatInt(f.usage, 10)}
+		if f.limit > 0 {
+			quota["limit"] = strconv.FormatInt(f.limit, 10)
+		}
+		reply(w, map[string]any{"storageQuota": quota})
 	case r.URL.Path == "/drive/v3/files/generateIds":
 		f.mu.Lock()
 		defer f.mu.Unlock()
