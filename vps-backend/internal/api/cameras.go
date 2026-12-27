@@ -186,6 +186,9 @@ func (s *Server) updateCamera(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	if !cam.IsActive {
+		s.kickViewers()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -223,10 +226,12 @@ func (s *Server) deleteCamera(w http.ResponseWriter, r *http.Request) {
 			failErr(w, r, err)
 			return
 		}
+		s.kickViewers()
 		writeJSON(w, http.StatusOK, map[string]bool{"deactivated": true})
 	case err != nil:
 		failErr(w, r, err)
 	default:
+		s.kickViewers()
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

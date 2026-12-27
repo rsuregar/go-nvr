@@ -64,7 +64,11 @@ func (s *Server) edgeConfig(w http.ResponseWriter, r *http.Request) {
 			out = append(out, camera{c.ID, c.Code, c.Name, c.RTSPURL, c.RTSPSubURL})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"workspace": ws.Slug, "cameras": out})
+	reply := map[string]any{"workspace": ws.Slug, "cameras": out}
+	if s.Cfg.LivePublishURL != "" {
+		reply["live_url"] = s.Cfg.LivePublishURL + "/" + ws.Slug
+	}
+	writeJSON(w, http.StatusOK, reply)
 }
 
 type uploadRequest struct {

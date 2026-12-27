@@ -14,6 +14,9 @@ var ErrDuplicate = errors.New("duplicate")
 // ErrInUse berarti baris masih dirujuk data lain.
 var ErrInUse = errors.New("in use")
 
+// ErrIPTaken berarti IP WireGuard itu sudah dipakai gedung lain.
+var ErrIPTaken = errors.New("ip taken")
+
 func duplicate(err error) error { return mapMySQL(err, 1062, ErrDuplicate) }
 
 func inUse(err error) error { return mapMySQL(err, 1451, ErrInUse) }

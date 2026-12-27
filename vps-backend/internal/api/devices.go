@@ -69,5 +69,6 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request, userID int64, pa
 		failErr(w, r, err)
 		return
 	}
+	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }

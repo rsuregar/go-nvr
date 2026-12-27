@@ -135,6 +135,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		failDuplicate(w, r, err, "email_taken")
 		return
 	}
+	defer s.kickViewers() // setelah sesinya dicabut di bawah
 	// Ganti password atau nonaktif memutus perangkat lain; sesi yang sedang dipakai tetap.
 	if in.Password != nil || (u.Disabled && !wasDisabled) {
 		var keep int64
@@ -163,5 +164,6 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }

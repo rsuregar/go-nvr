@@ -1,0 +1,205 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/rsuregar/go-nvr/vps-backend/internal/store"
+)
+
+func TestLiveAuth(t *testing.T) {
+	w := newWorld(t)
+	auth := func(role, uri string, code int) {
+		t.Helper()
+		got := w.do("GET", "/api/live/auth", nil, w.as[role], header("X-Forwarded-Uri", uri))
+		if got.Code != code {
+			t.Errorf("%s %q: %d, mau %d", role, uri, got.Code, code)
+		}
+	}
+	const a1 = "/live/gedung-1/gerbang/index.m3u8"
+	auth("anonim", a1, 401)
+	for _, role := range []string{"super", "adminA", "viewerA", "unduhA", "kameraA1", "tv"} {
+		auth(role, a1, 200)
+	}
+	auth("adminB", a1, 404)
+	auth("viewerA", a1+"?_HLS_msn=3&_HLS_part=1", 200)
+	auth("viewerA", "/live/gedung-1/gerbang/video1_stream.m3u8", 200)
+	auth("viewerA", "/live/gedung-1/gerbang_h264/a1b2_seg7.mp4", 200)
+	auth("viewerA", "/webrtc/gedung-1/gerbang/whep", 200)
+	auth("viewerA", "/webrtc/gedung-1/gerbang_h264/whep/0b9d-11", 200)
+	auth("kameraA1", "/live/gedung-1/a2/index.m3u8", 404)
+	auth("viewerA", "/live/gedung-2/lobi/index.m3u8", 404)
+
+	for _, uri := range []string{"", "/", "/api/users",
+		"/live/gedung-1/gerbang", "/live/gedung-1/gerbang/", "/live/gedung-1/gerbang/x.html",
+		"/live/gedung-1/gerbang/../a2/index.m3u8", "/live/gedung-1/gerbang%2F..%2Fa2/index.m3u8",
+		"/live/gedung-1/gerbang/%2e%2e/index.m3u8", "/live//gedung-1/gerbang/index.m3u8",
+		"/live/gedung-1/gerbang_h264_h264/index.m3u8", "/live/gedung-2/gerbang/index.m3u8",
+		"/webrtc/gedung-1/gerbang/whip", "/webrtc/gedung-1/gerbang/publish", "/webrtc/gedung-1/gerbang/whep/a/b",
+		"/webrtc/gedung-1/gerbang/index.m3u8"} {
+		auth("super", uri, 404)
+	}
+
+	cam, err := w.srv.Store.CameraByID(ctx, w.a1)
+	must(t, err)
+	cam.IsActive = false
+	must(t, w.srv.Store.UpdateCamera(ctx, cam))
+	auth("super", a1, 404) // kamera nonaktif tidak disiarkan
+}
+
+func TestMediaMTXAuth(t *testing.T) {
+	w := newWorld(t)
+	w.srv.Cfg.LivePublishURL = "rtsp://10.10.0.1:8554"
+	setIP := func(id int64, ip string) {
+		ws, err := w.srv.Store.WorkspaceByID(ctx, id)
+		must(t, err)
+		ws.WireGuardIP = ip
+		must(t, w.srv.Store.UpdateWorkspace(ctx, ws))
+	}
+	from := func(addr string) opt { return func(r *http.Request) { r.RemoteAddr = addr } }
+	local := from("127.0.0.1:40000")
+	ask := func(ip, action, path, protocol string, code int, opts ...opt) {
+		t.Helper()
+		if len(opts) == 0 {
+			opts = []opt{local}
+		}
+		body := map[string]any{"ip": ip, "action": action, "path": path, "protocol": protocol}
+		if got := w.do("POST", "/api/live/mediamtx-auth", body, opts...); got.Code != code {
+			t.Errorf("%s %s %s %s: %d, mau %d", ip, action, path, protocol, got.Code, code)
+		}
+	}
+	// Sebelum IP diisi tidak ada yang boleh menyiarkan.
+	ask("10.10.0.11", "publish", "gedung-1/gerbang", "rtsp", 401)
+	ask("", "publish", "gedung-1/gerbang", "rtsp", 401)
+	setIP(w.a, "10.10.0.11")
+	setIP(w.b, "10.10.0.12")
+
+	ask("10.10.0.11", "publish", "gedung-1/gerbang", "rtsp", 200)
+	ask("10.10.0.12", "publish", "gedung-2/lobi", "rtsp", 200)
+	ask("10.10.0.11", "publish", "gedung-2/lobi", "rtsp", 401) // STB gedung lain
+	ask("10.10.0.99", "publish", "gedung-1/gerbang", "rtsp", 401)
+	ask("10.10.0.11", "publish", "gedung-1/tidak-ada", "rtsp", 401)
+	ask("10.10.0.11", "publish", "gedung-1/gerbang", "webrtc", 401)
+	ask("10.10.0.11", "publish", "gedung-1/gerbang_h264", "rtsp", 401)
+	ask("127.0.0.1", "publish", "gedung-1/gerbang_h264", "rtsp", 200)
+	ask("10.10.0.1", "publish", "gedung-1/gerbang_h264", "rtsp", 200)
+	ask("127.0.0.1", "read", "gedung-1/gerbang", "hls", 200)
+	ask("::1", "read", "gedung-1/gerbang", "webrtc", 200)
+	ask("10.10.0.1", "read", "gedung-1/gerbang", "rtsp", 200)
+	ask("10.10.0.11", "read", "gedung-1/gerbang", "rtsp", 401) // STB tidak boleh menonton
+	ask("8.8.8.8", "playback", "gedung-1/gerbang", "hls", 401)
+	ask("127.0.0.1", "api", "", "", 401)
+	// Hanya MediaMTX di mesin ini yang boleh bertanya.
+	ask("127.0.0.1", "read", "gedung-1/gerbang", "hls", 401, from("192.0.2.7:1"))
+	ask("127.0.0.1", "read", "gedung-1/gerbang", "hls", 401, local, header("X-Forwarded-For", "8.8.8.8"))
+
+	cam, err := w.srv.Store.CameraByID(ctx, w.a1)
+	must(t, err)
+	cam.IsActive = false
+	must(t, w.srv.Store.UpdateCamera(ctx, cam))
+	ask("10.10.0.11", "publish", "gedung-1/gerbang", "rtsp", 401)
+}
+
+// Setiap perubahan yang bisa mengurangi hak memutus penonton WebRTC.
+func TestKickViewers(t *testing.T) {
+	w := newWorld(t)
+	var mu sync.Mutex
+	var kicked []string
+	mtx := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if id, ok := strings.CutPrefix(r.URL.Path, "/v3/webrtcsessions/kick/"); ok && r.Method == "POST" {
+			kicked = append(kicked, id)
+			return
+		}
+		page := r.URL.Query().Get("page")
+		n, _ := strconv.Atoi(page)
+		io.WriteString(rw, fmt.Sprintf(`{"pageCount":2,"items":[{"id":"s%d"}]}`, n+1))
+	}))
+	defer mtx.Close()
+	w.srv.Cfg.MediaMTXAPI = mtx.URL
+
+	check := func(what, method, path string, body any, as opt) {
+		t.Helper()
+		mu.Lock()
+		kicked = nil
+		mu.Unlock()
+		res := w.do(method, path, body, as)
+		if res.Code >= 300 {
+			t.Fatalf("%s: %d %s", what, res.Code, res.Body)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !slices.Equal(kicked, []string{"s1", "s2"}) {
+			t.Errorf("%s: diputus %v", what, kicked)
+		}
+	}
+	super := w.as["super"]
+	guest, err := w.srv.Store.CreateUser(ctx, store.User{Name: "Tamu", Email: "tamu@contoh.id", PasswordHash: "x"})
+	must(t, err)
+	check("beri izin", "PUT", "/api/permissions", map[string]any{"email": "tamu@contoh.id", "camera_id": w.a1}, super)
+	check("cabut izin", "DELETE", fmt.Sprintf("/api/permissions?user_id=%d&camera_id=%d", guest, w.a1), nil, super)
+	check("ubah user", "PATCH", fmt.Sprintf("/api/users/%d", guest), map[string]any{"disabled": true}, super)
+	check("hapus user", "DELETE", fmt.Sprintf("/api/users/%d", guest), nil, super)
+
+	sessionID := func(userID int64) int64 {
+		w.newSession(userID, "tv")
+		list, err := w.srv.Store.Sessions(ctx, userID, w.now)
+		must(t, err)
+		return list[0].ID
+	}
+	mine := sessionID(w.ids["viewerA"])
+	check("cabut perangkat sendiri", "DELETE", fmt.Sprintf("/api/me/devices/%d", mine), nil, w.as["viewerA"])
+	other := sessionID(w.ids["unduhA"])
+	check("cabut perangkat user", "DELETE", fmt.Sprintf("/api/users/%d/devices/%d", w.ids["unduhA"], other), nil, super)
+	check("logout", "POST", "/api/auth/logout", nil, w.newSession(w.ids["viewerA"], "web"))
+	check("nonaktifkan kamera", "PATCH", fmt.Sprintf("/api/cameras/%d", w.a2), map[string]any{"is_active": false}, super)
+	check("hapus kamera", "DELETE", fmt.Sprintf("/api/cameras/%d", w.a2), nil, super)
+
+	var empty struct{ ID int64 }
+	res := w.do("POST", "/api/workspaces", map[string]any{"slug": "kosong", "name": "K"}, super)
+	must(t, json.Unmarshal(res.Body.Bytes(), &empty))
+	check("hapus gedung", "DELETE", fmt.Sprintf("/api/workspaces/%d", empty.ID), nil, super)
+
+	mtx.Close() // MediaMTX mati tidak menggagalkan perubahannya
+	w.want(w.do("DELETE", fmt.Sprintf("/api/permissions?user_id=%d&camera_id=%d", w.ids["kameraA1"], w.a1), nil, super), 204, "")
+}
+
+func TestWorkspaceLiveSettings(t *testing.T) {
+	w := newWorld(t)
+	super := w.as["super"]
+	url := fmt.Sprintf("/api/workspaces/%d", w.a)
+	w.want(w.do("PATCH", url, map[string]any{"wireguard_ip": "10.10.0.300"}, super), 400, `{"error":"invalid_ip"}`)
+	w.want(w.do("PATCH", url, map[string]any{"wireguard_ip": "abc"}, super), 400, `{"error":"invalid_ip"}`)
+	w.want(w.do("PATCH", url, map[string]any{"wireguard_ip": "10.10.0.11"}, super), 204, "")
+	if got := w.list("/api/workspaces", "super", "wireguard_ip"); !slices.Equal(got, []string{"10.10.0.11"}) {
+		t.Errorf("super: %v", got)
+	}
+	if got := w.list("/api/workspaces", "adminA", "wireguard_ip"); len(got) != 0 {
+		t.Errorf("adminA melihat IP: %v", got)
+	}
+	// Dua gedung tidak boleh berbagi IP: STB yang satu bisa menyiarkan ke yang lain.
+	w.want(w.do("PATCH", fmt.Sprintf("/api/workspaces/%d", w.b), map[string]any{"wireguard_ip": "10.10.0.11"}, super), 409, `{"error":"ip_taken"}`)
+	w.want(w.do("POST", "/api/workspaces", map[string]any{"slug": "c", "name": "C", "wireguard_ip": "10.10.0.11"}, super), 409, `{"error":"ip_taken"}`)
+
+	config := func() string { return w.do("GET", "/api/edge/config", nil, w.key).Body.String() }
+	if strings.Contains(config(), "live_url") {
+		t.Errorf("live_url tanpa LIVE_PUBLISH_URL: %s", config())
+	}
+	w.srv.Cfg.LivePublishURL = "rtsp://10.10.0.1:8554"
+	if !strings.Contains(config(), `"live_url":"rtsp://10.10.0.1:8554/gedung-1"`) {
+		t.Errorf("config: %s", config())
+	}
+	w.want(w.do("PATCH", url, map[string]any{"wireguard_ip": ""}, super), 204, "")
+	if got := w.list("/api/workspaces", "super", "wireguard_ip"); len(got) != 0 {
+		t.Errorf("tidak terhapus: %v", got)
+	}
+}

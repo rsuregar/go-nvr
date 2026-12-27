@@ -23,6 +23,8 @@ type Config struct {
 	DriveRootName   string
 	DriveFakeURL    string // hanya untuk tes, wajib loopback
 	RetentionDays   int
+	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
+	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
 }
 
 // Load membaca pengaturan dan mewajibkan database.
@@ -33,6 +35,12 @@ func Load() (Config, error) {
 	}
 	if c.DriveFakeURL != "" && !isLoopback(c.DriveFakeURL) {
 		return c, errors.New("DRIVE_FAKE_URL hanya boleh ke mesin ini")
+	}
+	if c.LivePublishURL != "" && !isPublishURL(c.LivePublishURL) {
+		return c, errors.New("LIVE_PUBLISH_URL harus berbentuk rtsp://host:port")
+	}
+	if c.MediaMTXAPI != "" && !isLoopback(c.MediaMTXAPI) {
+		return c, errors.New("MEDIAMTX_API hanya boleh ke mesin ini")
 	}
 	// Salah ketik tidak boleh berubah menjadi penghapusan: tolak, jangan menebak.
 	days, err := strconv.Atoi(env("RETENTION_DAYS", "30"))
@@ -54,6 +62,8 @@ func Read() Config {
 		DriveTokenFile:  env("DRIVE_TOKEN_FILE", "token.json"),
 		DriveRootName:   env("DRIVE_ROOT_NAME", "CCTV"),
 		DriveFakeURL:    os.Getenv("DRIVE_FAKE_URL"),
+		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
+		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
 	}
 }
 
@@ -62,6 +72,12 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func isPublishURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "rtsp" && u.Hostname() != "" && u.Port() != "" && u.User == nil &&
+		u.Path == "" && u.RawQuery == ""
 }
 
 func isLoopback(raw string) bool {

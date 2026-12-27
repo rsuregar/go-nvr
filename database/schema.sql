@@ -29,7 +29,9 @@ CREATE TABLE workspaces (
     name          VARCHAR(150) NOT NULL,
     timezone      VARCHAR(64)  NOT NULL DEFAULT 'Asia/Jakarta',
     edge_key_hash BINARY(32)   NOT NULL UNIQUE,
-    created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+    wireguard_ip  VARCHAR(45)  NULL, -- satu-satunya alamat yang boleh menyiarkan untuk gedung ini
+    created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    UNIQUE KEY uk_wireguard_ip (wireguard_ip)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE cameras (

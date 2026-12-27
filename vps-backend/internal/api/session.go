@@ -84,6 +84,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 			failErr(w, r, err)
 			return
 		}
+		s.kickViewers()
 	}
 	s.setCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
@@ -127,7 +128,8 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 			failErr(w, r, err)
 			return
 		}
-		if now.Sub(session.LastUsedAt) >= touchEvery {
+		// Pemeriksaan live tidak memperpanjang sesi: balasannya dibuang Caddy, jadi cookie tidak ikut diperbarui.
+		if r.URL.Path != liveAuthPath && now.Sub(session.LastUsedAt) >= touchEvery {
 			life := sessionLife[session.Kind]
 			if err := s.Store.TouchSession(r.Context(), hash, now, now.Add(life)); err != nil {
 				failErr(w, r, err)

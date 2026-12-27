@@ -124,6 +124,7 @@ func (s *Server) setPermission(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -155,5 +156,6 @@ func (s *Server) deletePermission(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }

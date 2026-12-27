@@ -3,11 +3,14 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 )
 
 type Workspace struct {
 	ID                   int64
 	Slug, Name, Timezone string
+	WireGuardIP          string // kosong berarti belum boleh menyiarkan live
 }
 
 type Camera struct {
@@ -19,18 +22,26 @@ type Camera struct {
 
 func (s *Store) CreateWorkspace(ctx context.Context, w Workspace, edgeKeyHash [32]byte) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO workspaces (slug, name, timezone, edge_key_hash) VALUES (?, ?, ?, ?)`,
-		w.Slug, w.Name, w.Timezone, edgeKeyHash[:])
+		`INSERT INTO workspaces (slug, name, timezone, edge_key_hash, wireguard_ip) VALUES (?, ?, ?, ?, ?)`,
+		w.Slug, w.Name, w.Timezone, edgeKeyHash[:], nullable(w.WireGuardIP))
 	if err != nil {
-		return 0, duplicate(err)
+		return 0, duplicateWorkspace(err)
 	}
 	return res.LastInsertId()
 }
 
-const workspaceCols = `SELECT id, slug, name, timezone FROM workspaces `
+// duplicateWorkspace membedakan IP yang dipakai gedung lain dari slug ganda.
+func duplicateWorkspace(err error) error {
+	if errors.Is(duplicate(err), ErrDuplicate) && strings.Contains(err.Error(), "uk_wireguard_ip") {
+		return ErrIPTaken
+	}
+	return duplicate(err)
+}
+
+const workspaceCols = `SELECT id, slug, name, timezone, COALESCE(wireguard_ip, '') FROM workspaces `
 
 func scanWorkspace(r scanner) (w Workspace, err error) {
-	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone)
+	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone, &w.WireGuardIP)
 	return w, notFound(err)
 }
 
@@ -72,6 +83,12 @@ func (s *Store) CameraByID(ctx context.Context, id int64) (Camera, error) {
 	return scanCamera(s.db.QueryRowContext(ctx, cameraCols+`WHERE id = ?`, id))
 }
 
+// CameraByPath mencari kamera lewat alamat live-nya, "slug/kode".
+func (s *Store) CameraByPath(ctx context.Context, slug, code string) (Camera, error) {
+	return scanCamera(s.db.QueryRowContext(ctx,
+		cameraCols+`WHERE workspace_id = (SELECT id FROM workspaces WHERE slug = ?) AND camera_code = ?`, slug, code))
+}
+
 func (s *Store) CamerasByWorkspace(ctx context.Context, workspaceID int64) ([]Camera, error) {
 	rows, err := s.db.QueryContext(ctx, cameraCols+`WHERE workspace_id = ? ORDER BY name, id`, workspaceID)
 	return collect(rows, err, scanCamera)
@@ -79,10 +96,11 @@ func (s *Store) CamerasByWorkspace(ctx context.Context, workspaceID int64) ([]Ca
 
 func nullable(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }
 
-// UpdateWorkspace menyimpan nama dan zona waktu; slug tidak pernah berubah.
+// UpdateWorkspace menyimpan yang bisa diubah; slug tidak pernah berubah.
 func (s *Store) UpdateWorkspace(ctx context.Context, w Workspace) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name = ?, timezone = ? WHERE id = ?`, w.Name, w.Timezone, w.ID)
-	return err
+	_, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name = ?, timezone = ?, wireguard_ip = ? WHERE id = ?`,
+		w.Name, w.Timezone, nullable(w.WireGuardIP), w.ID)
+	return duplicateWorkspace(err)
 }
 
 func (s *Store) SetEdgeKey(ctx context.Context, id int64, hash [32]byte) error {

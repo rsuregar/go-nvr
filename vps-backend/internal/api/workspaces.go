@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -32,6 +33,18 @@ func validTimezone(s string) bool {
 	return err == nil && timezoneName.MatchString(s) && len(s) <= 64
 }
 
+// parseIP menerima kosong (belum diisi) atau satu alamat IP, dalam bentuk bakunya.
+func parseIP(s string) (string, bool) {
+	if s == "" {
+		return "", true
+	}
+	addr, err := netip.ParseAddr(s)
+	if err != nil || addr.Zone() != "" || addr.IsUnspecified() {
+		return "", false
+	}
+	return addr.Unmap().String(), true
+}
+
 type nodeJSON struct {
 	Online     bool      `json:"online"`
 	LastSeenAt time.Time `json:"last_seen_at"`
@@ -50,7 +63,8 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 		Name      string    `json:"name"`
 		Timezone  string    `json:"timezone"`
 		CanManage bool      `json:"can_manage"`
-		Node      *nodeJSON `json:"node,omitempty"` // keadaan STB, hanya untuk pengelola
+		IP        string    `json:"wireguard_ip,omitempty"` // hanya untuk Super Admin
+		Node      *nodeJSON `json:"node,omitempty"`         // keadaan STB, hanya untuk pengelola
 	}
 	g := current(r).grants
 	out := []item{}
@@ -59,6 +73,9 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		it := item{ID: v.ID, Slug: v.Slug, Name: v.Name, Timezone: v.Timezone, CanManage: g.Manage(v.ID)}
+		if g.Root() {
+			it.IP = v.WireGuardIP
+		}
 		if it.CanManage {
 			switch n, err := s.Store.Node(r.Context(), v.ID); {
 			case err == nil:
@@ -74,7 +91,10 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Slug, Name, Timezone string }
+	var in struct {
+		Slug, Name, Timezone string
+		WireGuardIP          string `json:"wireguard_ip"`
+	}
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -82,7 +102,11 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	if ws.Timezone == "" {
 		ws.Timezone = "Asia/Jakarta"
 	}
+	ip, ipOK := parseIP(in.WireGuardIP)
+	ws.WireGuardIP = ip
 	switch {
+	case !ipOK:
+		fail(w, http.StatusBadRequest, "invalid_ip")
 	case !code.MatchString(ws.Slug):
 		fail(w, http.StatusBadRequest, "invalid_slug")
 	case !validName(ws.Name):
@@ -92,6 +116,10 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	default:
 		key, hash := auth.NewToken()
 		id, err := s.Store.CreateWorkspace(r.Context(), ws, hash)
+		if errors.Is(err, store.ErrIPTaken) {
+			fail(w, http.StatusConflict, "ip_taken")
+			return
+		}
 		if err != nil {
 			failDuplicate(w, r, err, "slug_taken")
 			return
@@ -114,7 +142,10 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
-	var in struct{ Name, Timezone *string }
+	var in struct {
+		Name, Timezone *string
+		WireGuardIP    *string `json:"wireguard_ip"`
+	}
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -130,7 +161,20 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.Store.UpdateWorkspace(r.Context(), ws); err != nil {
+	if in.WireGuardIP != nil {
+		ip, ok := parseIP(*in.WireGuardIP)
+		if !ok {
+			fail(w, http.StatusBadRequest, "invalid_ip")
+			return
+		}
+		ws.WireGuardIP = ip
+	}
+	err = s.Store.UpdateWorkspace(r.Context(), ws)
+	if errors.Is(err, store.ErrIPTaken) {
+		fail(w, http.StatusConflict, "ip_taken")
+		return
+	}
+	if err != nil {
 		failErr(w, r, err)
 		return
 	}
@@ -150,6 +194,7 @@ func (s *Server) deleteWorkspace(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.kickViewers()
 	w.WriteHeader(http.StatusNoContent)
 }
 
