@@ -1,9 +1,7 @@
 name: CI
 
+# Hanya dijalankan manual (tab Actions), supaya kuota menit tidak habis. Uji dijalankan di Mac.
 on:
-  push:
-    branches: [main, 'tahap-*']
-  pull_request:
   workflow_dispatch:
 
 permissions:
