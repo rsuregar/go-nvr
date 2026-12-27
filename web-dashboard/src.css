@@ -1,6 +1,13 @@
 @import "tailwindcss" source(none);
-@source "./public/index.html";
-@source "./public/app.js";
+@source "./public/*.html";
+@source "./public/*.js";
+
+/* Warna dan huruf rancangan yang sudah disetujui pemilik (PRD bab 8). */
+@theme {
+  --color-night: #0e1113;
+  --color-accent: #f2a93b;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
 
 :root { color-scheme: dark; }
 [hidden] { display: none !important; }

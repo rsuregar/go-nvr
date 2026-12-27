@@ -1,7 +1,7 @@
 # CCTV multi-gedung
 
 Rekaman kamera di tiap gedung diunggah ke Google Drive dan diputar lewat web.
-Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (rekam, unggah, putar ulang di web) dan Tahap 2 (tahan banting).
+Spesifikasi: [PRD v3.2](PRD_Master_CCTV_Platform_v3.2.md). Yang sudah jadi: Tahap 1 (rekam, unggah, putar ulang di web), Tahap 2 (tahan banting), dan Tahap 3 (user, gedung, kamera, izin).
 
 | Folder | Isi |
 |---|---|
@@ -55,11 +55,24 @@ Muat `database/schema.sql` ke database kosong, lalu:
 ```bash
 export DB_DSN='cctv:PASSWORD@tcp(127.0.0.1:3306)/cctv'
 go run ./cmd/cctv-server create-admin --name "Nama" --email anda@contoh.id
-go run ./cmd/cctv-server seed --workspace gedung-1 --camera gerbang --rtsp 'rtsp://admin:KODE@192.168.1.20:554/h264/ch1/main/av_stream'
 WEB_DIR=../web-dashboard/public go run ./cmd/cctv-server serve
 ```
 
-`seed` mencetak kunci STB satu kali. Ia pengganti sementara halaman Kelola (Tahap 3).
+Selanjutnya lewat web, menu **Kelola**:
+
+1. Tambah gedung. Kunci STB hanya tampil sekali; isikan ke `edge_key` di pengaturan agen.
+2. Tambah kamera: cukup IP dan kode verifikasi EZVIZ, URL tersusun sendiri.
+3. Tambah user, lalu beri izin per gedung atau per kamera.
+
+| Peran | Boleh |
+|---|---|
+| Super Admin | semuanya |
+| Admin gedung | kamera di gedungnya, URL RTSP, memberi izin penonton |
+| Penonton | menonton; mengunduh hanya bila dicentang |
+
+Sesi web berakhir 7 hari sejak terakhir dipakai. Menu **Perangkat** mencabut perangkat yang sedang masuk.
+
+Basis data dari tahap sebelumnya perlu dimuat ulang (atau jalankan dua `CREATE TABLE ..._permissions` di akhir `schema.sql`).
 
 **Hapus otomatis:** tiap jam server menghapus permanen rekaman yang lebih tua dari `RETENTION_DAYS` (bawaan 30, paling besar 3650). Bila Drive terisi 95% atau lebih, rekaman **tertua dihapus lebih awal** sampai di bawah 95%, kecuali yang berumur kurang dari 24 jam. Ini juga berlaku bila Drive penuh oleh file lain, jadi sisakan ruang.
 

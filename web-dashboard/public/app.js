@@ -1,29 +1,20 @@
 import { dayRange, layout, segmentAt, nextSegment } from './timeline.js';
+import { $, api, element, statusBadge, handleUnauthorized, Unauthorized } from './ui.js';
+import { loadManage } from './manage.js';
+import { loadDevices } from './devices.js';
 
-const $ = (id) => document.getElementById(id);
 const video = $('video');
 const SPEEDS = [1, 1.5, 2, 4];
 
 const state = {
-  camera: null, // {id, name, workspace}
+  me: null,
+  camera: null, // {id, name, can_download, workspace}
   day: null, // {from, to} dalam ms
   segments: [],
   index: -1,
   speed: 1,
   request: 0, // untuk mengabaikan balasan lama
 };
-
-class Unauthorized extends Error {}
-
-async function api(path, options = {}) {
-  const res = await fetch(path, { credentials: 'same-origin', ...options });
-  if (res.status === 401) {
-    showLogin();
-    throw new Unauthorized();
-  }
-  if (!res.ok) throw new Error(`${res.status}`);
-  return res.status === 204 ? null : res.json();
-}
 
 // ---- masuk dan keluar ----
 
@@ -33,7 +24,9 @@ function showLogin() {
   video.load();
   $('app').hidden = true;
   $('login').hidden = false;
+  for (const dialog of document.querySelectorAll('dialog')) dialog.close();
 }
+handleUnauthorized(showLogin);
 
 $('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -69,11 +62,12 @@ $('logout').addEventListener('click', async () => {
 
 async function start() {
   try {
-    const me = await api('/api/me');
+    state.me = await api('/api/me');
     $('login').hidden = true;
     $('app').hidden = false;
-    $('user').textContent = me.name;
-    await loadTree();
+    $('user').textContent = state.me.name;
+    $('manage-link').hidden = !state.me.can_manage;
+    await route();
   } catch (err) {
     if (!(err instanceof Unauthorized)) {
       showLogin();
@@ -83,34 +77,48 @@ async function start() {
   }
 }
 
-// ---- daftar kamera ----
+// ---- halaman ----
 
-function element(tag, className, text) {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text !== undefined) el.textContent = text;
-  return el;
+async function route() {
+  if (!state.me) return;
+  let page = location.hash.slice(1);
+  if (!['kelola', 'perangkat'].includes(page) || (page === 'kelola' && !state.me.can_manage)) page = 'rekaman';
+  for (const name of ['rekaman', 'kelola', 'perangkat']) $(`page-${name}`).hidden = name !== page;
+  for (const link of document.querySelectorAll('.page-link')) {
+    if (link.hash === `#${page}`) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  $('menu').hidden = page !== 'rekaman';
+  if (page !== 'rekaman') video.pause();
+  if (page === 'kelola') await loadManage(state.me);
+  else if (page === 'perangkat') await loadDevices();
+  else await loadTree(); // kamera dan izin bisa berubah sejak terakhir dibuka
 }
+
+window.addEventListener('hashchange', () => route().catch(() => {}));
+
+// ---- daftar kamera ----
 
 async function loadTree() {
   const tree = $('tree');
-  tree.replaceChildren();
   const workspaces = await api('/api/workspaces');
   const lists = await Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`)));
+  tree.replaceChildren();
   workspaces.forEach((workspace, i) => {
     const group = element('details', 'mb-1');
     group.open = true;
     group.append(element('summary', 'cursor-pointer py-1 font-medium', workspace.name));
     for (const cam of lists[i]) {
-      const label = cam.is_active ? cam.name : `${cam.name} (nonaktif)`;
-      const button = element('button', 'camera block w-full rounded px-3 py-1.5 text-left hover:bg-zinc-800 aria-current:bg-sky-900', label);
+      const button = element('button', 'camera flex w-full flex-wrap items-center justify-between gap-x-2 rounded px-3 py-1.5 text-left hover:bg-zinc-800 aria-current:bg-zinc-800 aria-current:text-accent');
       button.type = 'button';
-      button.addEventListener('click', () => selectCamera(button, { id: cam.id, name: cam.name, workspace }));
+      button.append(element('span', '', cam.name), statusBadge(cam, workspace.node));
+      if (state.camera?.id === cam.id) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => selectCamera(button, { id: cam.id, name: cam.name, can_download: cam.can_download, workspace }));
       group.append(button);
     }
     tree.append(group);
   });
-  if (!workspaces.length) tree.append(element('p', 'text-zinc-400', 'Belum ada gedung.'));
+  if (!workspaces.length) tree.append(element('p', 'text-zinc-400', 'Belum ada kamera yang bisa Anda lihat.'));
 }
 
 $('menu').addEventListener('click', () => {
@@ -177,6 +185,7 @@ function render() {
 
 function stop() {
   state.index = -1;
+  $('download').hidden = true;
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -199,6 +208,8 @@ function play(index, offsetSec, autoplay = true) {
     return;
   }
   state.index = index;
+  $('download').hidden = !state.camera.can_download;
+  $('download').href = `/api/recordings/${segment.id}/download`;
   video.src = `/api/recordings/${segment.id}/stream`;
   video.onloadedmetadata = seek; // satu penanda saja: pilihan terakhir yang berlaku
   showPosition();
@@ -253,7 +264,7 @@ $('prev').addEventListener('click', () => state.index > 0 && play(state.index - 
 $('next').addEventListener('click', () => state.index >= 0 && play(state.index + 1, 0));
 
 for (const speed of SPEEDS) {
-  const button = element('button', 'rounded border border-zinc-700 px-2 py-1 aria-pressed:bg-sky-700', `${String(speed).replace('.', ',')}x`);
+  const button = element('button', 'rounded border border-zinc-700 px-2 py-1 aria-pressed:bg-accent aria-pressed:text-night', `${String(speed).replace('.', ',')}x`);
   button.type = 'button';
   button.setAttribute('aria-pressed', String(speed === 1));
   button.addEventListener('click', () => {
