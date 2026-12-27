@@ -92,7 +92,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setCookie(w, token, int(life.Seconds()))
-	writeJSON(w, http.StatusOK, meJSON(u, grants))
+	writeJSON(w, http.StatusOK, meJSON(u, grants, s.Cfg.DriveOff))
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
@@ -109,16 +109,17 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	c := current(r)
-	writeJSON(w, http.StatusOK, meJSON(c.user, c.grants))
+	writeJSON(w, http.StatusOK, meJSON(c.user, c.grants, s.Cfg.DriveOff))
 }
 
-func meJSON(u store.User, g access.Grants) any {
+func meJSON(u store.User, g access.Grants, storageOff bool) any {
 	return struct {
 		Name         string `json:"name"`
 		Email        string `json:"email"`
 		IsSuperAdmin bool   `json:"is_super_admin"`
 		CanManage    bool   `json:"can_manage"`
-	}{u.Name, u.Email, u.IsSuperAdmin, g.Admin()}
+		StorageOff   bool   `json:"storage_off,omitempty"` // Drive belum disambungkan
+	}{u.Name, u.Email, u.IsSuperAdmin, g.Admin(), storageOff}
 }
 
 func (s *Server) grants(ctx context.Context, u store.User, kind string) (access.Grants, error) {

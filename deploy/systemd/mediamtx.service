@@ -1,5 +1,5 @@
 [Unit]
-Description=MediaMTX untuk live CCTV
+Description=MediaMTX untuk live NETRA
 After=network-online.target wg-quick@wg0.service
 Wants=network-online.target
 Requires=wg-quick@wg0.service

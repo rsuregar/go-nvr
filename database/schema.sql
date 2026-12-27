@@ -23,6 +23,14 @@ CREATE TABLE sessions (
     CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Link sekali pakai untuk membuat kata sandi; satu yang berlaku per user.
+CREATE TABLE password_links (
+    user_id    BIGINT      NOT NULL PRIMARY KEY,
+    token_hash BINARY(32)  NOT NULL UNIQUE,
+    expires_at DATETIME(3) NOT NULL,
+    CONSTRAINT fk_password_links_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE workspaces (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY,
     slug          VARCHAR(100) NOT NULL UNIQUE,

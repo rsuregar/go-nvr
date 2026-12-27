@@ -29,6 +29,9 @@ function showLogin() {
   video.load();
   $('app').hidden = true;
   $('login').hidden = false;
+  $('login-form').hidden = false;
+  $('password-form').hidden = true;
+  $('login-notice').hidden = true;
   for (const dialog of document.querySelectorAll('dialog')) dialog.close();
 }
 handleUnauthorized(showLogin);
@@ -87,6 +90,56 @@ $('logout').addEventListener('click', async () => {
   location.reload();
 });
 
+// ---- link buat kata sandi (#sandi=...) ----
+
+let linkToken = '';
+
+function takePasswordLink() {
+  if (!location.hash.startsWith('#sandi=')) return false;
+  linkToken = location.hash.slice('#sandi='.length);
+  history.replaceState(null, '', location.pathname); // token tidak tertinggal di riwayat peramban
+  showLogin();
+  $('login-form').hidden = true;
+  $('password-form').hidden = false;
+  $('password-error').hidden = true;
+  return true;
+}
+
+$('password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const error = $('password-error');
+  const password = form.elements.namedItem('password').value;
+  error.hidden = true;
+  if (password !== form.elements.namedItem('again').value) {
+    error.textContent = 'Kata sandi tidak sama.';
+    error.hidden = false;
+    return;
+  }
+  let res;
+  try {
+    res = await fetch('/api/auth/password-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: linkToken, password }),
+    });
+  } catch {
+    res = null;
+  }
+  if (res?.ok) {
+    form.reset();
+    showLogin();
+    $('login-notice').textContent = 'Kata sandi tersimpan. Silakan masuk.';
+    $('login-notice').hidden = false;
+    return;
+  }
+  error.textContent =
+    res?.status === 404 ? 'Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.'
+    : res?.status === 400 ? 'Kata sandi harus 12 sampai 72 karakter.'
+    : 'Server tidak bisa dihubungi. Coba lagi.';
+  error.hidden = false;
+});
+
 async function start() {
   try {
     state.me = await api('/api/me');
@@ -98,6 +151,7 @@ async function start() {
     $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
     $('manage-link').hidden = !state.me.can_manage;
     $('users-link').hidden = !state.me.is_super_admin;
+    $('storage-off').hidden = !state.me.storage_off;
     await route();
   } catch (err) {
     if (!(err instanceof Unauthorized)) {
@@ -148,7 +202,9 @@ async function route() {
   if (page === 'rekaman') openRecordingPage();
 }
 
-window.addEventListener('hashchange', () => route().catch(() => {}));
+window.addEventListener('hashchange', () => {
+  if (!takePasswordLink()) route().catch(() => {});
+});
 
 // ---- daftar kamera ----
 
@@ -419,4 +475,4 @@ setInterval(() => {
   if (state.me && !$('app').hidden && !$('watch').hidden && !document.hidden) loadTree().catch(() => {});
 }, 30000);
 
-start();
+if (!takePasswordLink()) start();

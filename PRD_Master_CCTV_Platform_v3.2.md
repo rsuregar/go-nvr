@@ -1,9 +1,23 @@
-# PRD: Platform CCTV Multi-Gedung v3.2
+# PRD: NETRA, Platform CCTV Multi-Gedung v3.2
 
 Tanggal: 2026-12-27. Status: **disetujui pemilik 2026-12-27**.
 Menggantikan v3.1. Alasan tiap perubahan ada di [hasil bedah v3.1](docs/superpowers/specs/2026-12-27-prd-v3.1-review.md).
 
 Tanda: **(P)** = diputuskan pemilik proyek. **(U)** = pilihan perancang, boleh dikoreksi. Tanpa tanda = bawaan PRD v3.1.
+
+## Identitas produk (P)
+
+| | |
+|---|---|
+| Nama | **NETRA** (Sanskerta: mata, penglihatan) |
+| Kategori | Intelligent Vision & Surveillance |
+| Keterangan | Intelligent Vision System |
+| Pemilik | Al Akhyar Islamic School |
+| Tagline | See to Protect. |
+| Filosofi | Melihat untuk menjaga, mengamati untuk melindungi. |
+| Domain | netra.alakhyar.sch.id |
+
+Belum dibuat: logo, ikon aplikasi, dan splash screen NETRA. Nama teknis di dalam kode (`cctv-server`, `cctv-agent`, variabel `CCTV_*`) tidak diubah.
 
 ## Keadaan terbaru (27 Des 2026, menggantikan angka yang berbeda di bawah)
 

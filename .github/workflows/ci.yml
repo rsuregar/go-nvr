@@ -49,7 +49,9 @@ jobs:
           go test -race -count=1 ./...
 
       - name: Skrip pasang
-        run: testkit/uji-pasang.sh
+        run: |
+          testkit/uji-pasang.sh
+          testkit/uji-pasang-cloudpanel.sh
 
       - name: Ujung ke ujung (rekam, unggah, putar)
         run: |
