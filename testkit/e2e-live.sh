@@ -73,9 +73,12 @@ CCTV_RTSP="127.0.0.1:$rtsp" MTX_RTSPADDRESS="127.0.0.1:$rtsp" MTX_HLSADDRESS="12
   mediamtx "$root/deploy/mediamtx.yml" >"$work/mediamtx.log" 2>&1 &
 pids+=("$!")
 # CCTV_E2E_SITE=:18443 membuat alamat lain (emulator Android: 10.0.2.2) ikut dilayani.
+# Tetap hanya di mesin ini: server uji memakai sandi yang tertulis di repo.
+awk '{print} /^\tadmin /{print "\tdefault_bind 127.0.0.1"}' "$root/deploy/Caddyfile" >"$work/Caddyfile"
+grep -q default_bind "$work/Caddyfile" || fail "default_bind tidak tersisip"
 CADDY_ADMIN=off CCTV_SITE="${CCTV_E2E_SITE:-$base}" CCTV_API="127.0.0.1:$api" CCTV_HLS="127.0.0.1:$hls" CCTV_WHEP="127.0.0.1:$whep" \
   XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy" \
-  caddy run --config "$root/deploy/Caddyfile" --adapter caddyfile >"$work/caddy.log" 2>&1 &
+  caddy run --config "$work/Caddyfile" --adapter caddyfile >"$work/caddy.log" 2>&1 &
 pids+=("$!")
 until_ok 10 "MediaMTX tidak menyala" listening $rtsp
 until_ok 10 "Caddy tidak menyala" listening $web
