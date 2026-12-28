@@ -10,7 +10,8 @@ const sleep = (ms, signal) => new Promise((done) => {
 });
 
 async function webrtc(video, url, signal, fail) {
-  const pc = new RTCPeerConnection();
+  // STUN: peramban dan server saling menyapa dari alamat luarnya, tanpa port masuk yang dibuka.
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] });
   signal.addEventListener('abort', () => pc.close(), { once: true });
   const stream = new MediaStream();
   video.srcObject = stream;
