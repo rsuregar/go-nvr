@@ -21,6 +21,24 @@ Kunci STB itu rahasia. Kirim lewat pesan pribadi, jangan di grup. Kalau bocor, t
 - Kabel LAN. STB satu jaringan (VLAN) dengan kamera, di belakang gateway Ruijie.
 - Internet di gedung.
 
+### Membeli STB bekas IndiHome
+
+Beli **satu unit dulu**. Tanyakan ke penjual sebelum membayar:
+
+| Tanya | Yang benar |
+|---|---|
+| Model | HG680P atau B860H (chip Amlogic S905X) |
+| RAM | 2 GB |
+| Armbian berbasis apa | **Debian 12 (bookworm)** atau Ubuntu 24.04, polos tanpa desktop |
+| LAN dan USB | jalan, sudah dites |
+| Kelengkapan | adaptor listrik ikut |
+
+- Debian 11 atau Ubuntu 22.04 **jangan dibeli**: FFmpeg-nya terlalu tua dan skrip pasang menolak.
+- **CasaOS tidak perlu.** Agen NETRA menyala sendiri. CasaOS hanya menambah beban dan bisa memasang HDD ke folder lain.
+- Barang bekas bisa berbeda dari spesifikasi. Sesudah sampai, cek `free -h` (RAM) dan `uname -m` (harus `aarch64`).
+
+Spesifikasi model menurut [database ophub/amlogic](https://github.com/ophub/amlogic-s9xxx-armbian): 2 GB RAM, LAN 100 Mbps.
+
 ### Satu STB cukup untuk berapa kamera?
 
 Perkiraan sekitar **8 kamera**, belum diukur.
