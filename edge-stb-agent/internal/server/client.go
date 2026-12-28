@@ -8,20 +8,24 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/status"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/tunnel"
 )
 
 type Client struct {
 	base, key string
 	http      *http.Client
+	// Tunnel dipakai bila server menerima siaran lewat HTTPS; Listen dipanggil pemiliknya.
+	Tunnel *tunnel.Tunnel
 }
 
 func New(base, key string) *Client {
-	return &Client{base: base, key: key, http: &http.Client{
+	return &Client{base: base, key: key, Tunnel: &tunnel.Tunnel{URL: base, Key: key}, http: &http.Client{
 		Timeout:       30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -43,11 +47,22 @@ type UploadReply struct {
 
 func (c *Client) Config(ctx context.Context) ([]recorder.Camera, error) {
 	var out struct {
-		LiveURL string            `json:"live_url"`
+		LiveURL string `json:"live_url"`
+		Tunnel  *struct {
+			User     string `json:"user"`
+			Password string `json:"password"`
+			Path     string `json:"path"`
+			Address  string `json:"address"`
+			Pin      string `json:"cert_sha256"`
+		} `json:"live_tunnel"`
 		Cameras []recorder.Camera `json:"cameras"`
 	}
 	if err := c.call(ctx, "GET", "/api/edge/config", nil, &out); err != nil {
 		return nil, err
+	}
+	if t := out.Tunnel; t != nil {
+		c.Tunnel.Set(t.Address, t.Pin)
+		out.LiveURL = "rtsp://" + url.UserPassword(t.User, t.Password).String() + "@" + tunnel.Host + "/" + t.Path
 	}
 	for i := range out.Cameras {
 		if out.LiveURL != "" {

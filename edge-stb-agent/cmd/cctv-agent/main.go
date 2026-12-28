@@ -150,6 +150,10 @@ func run(ctx context.Context, configPath string) error {
 	live := newSupervisor(func(ctx context.Context, cam recorder.Camera, _ func(string, bool)) {
 		recorder.RunLive(ctx, cam, options)
 	})
+	// Alamat lokal untuk siaran lewat HTTPS; tidak dipakai bila server memakai WireGuard.
+	if _, err := api.Tunnel.Listen(ctx); err != nil {
+		return err
+	}
 	wg.Go(func() {
 		defer live.stop()
 		every(ctx, func() time.Duration {
@@ -160,7 +164,11 @@ func run(ctx context.Context, configPath string) error {
 			}
 			// Bila server tidak menjawab, siaran yang ada dibiarkan; rekaman sudah melaporkan server mati.
 			if ids, err := api.Live(ctx); err == nil {
-				live.apply(ctx, watched(*cams, ids))
+				on := watched(*cams, ids)
+				for i := range on {
+					on[i].LiveURL = api.Tunnel.Resolve(on[i].LiveURL)
+				}
+				live.apply(ctx, on)
 			}
 			return liveEvery
 		})
