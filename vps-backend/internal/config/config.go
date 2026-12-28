@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -29,6 +30,9 @@ type Config struct {
 	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
 	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
 	LiveTunnel      bool   // STB menyiarkan lewat HTTPS, bukan lewat WireGuard
+	LiveTunnelAddr  string // host:port server untuk STB, melewati CDN; kosong berarti alamat biasa
+	LiveTunnelPin   string // SHA-256 sertifikat di alamat itu, heksadesimal
+	LiveSecret      string // diisi: MediaMTX tidak memercayai siapa pun tanpa ini (server bersama)
 
 	TelegramToken  string // kosong berarti tanpa peringatan
 	TelegramChatID string
@@ -58,6 +62,20 @@ func Load() (Config, error) {
 	}
 	if c.LiveTunnel && !isLoopback(c.LivePublishURL) {
 		return c, errors.New("LIVE_TUNNEL butuh LIVE_PUBLISH_URL ke mesin ini")
+	}
+	if c.LiveTunnel && len(c.LiveSecret) < 32 {
+		return c, errors.New("LIVE_TUNNEL butuh LIVE_SECRET minimal 32 huruf")
+	}
+	if (c.LiveTunnelAddr == "") != (c.LiveTunnelPin == "") {
+		return c, errors.New("LIVE_TUNNEL_ADDR dan LIVE_TUNNEL_PIN harus diisi keduanya")
+	}
+	if c.LiveTunnelAddr != "" {
+		if _, _, err := net.SplitHostPort(c.LiveTunnelAddr); err != nil {
+			return c, errors.New("LIVE_TUNNEL_ADDR harus berbentuk host:port")
+		}
+		if b, err := hex.DecodeString(c.LiveTunnelPin); err != nil || len(b) != 32 {
+			return c, errors.New("LIVE_TUNNEL_PIN harus SHA-256 heksadesimal")
+		}
 	}
 	if (c.TelegramToken == "") != (c.TelegramChatID == "") {
 		return c, errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID harus diisi keduanya")
@@ -90,6 +108,9 @@ func Read() Config {
 		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
 		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
 		LiveTunnel:      os.Getenv("LIVE_TUNNEL") == "1",
+		LiveTunnelAddr:  os.Getenv("LIVE_TUNNEL_ADDR"),
+		LiveTunnelPin:   os.Getenv("LIVE_TUNNEL_PIN"),
+		LiveSecret:      os.Getenv("LIVE_SECRET"),
 		TelegramToken:   os.Getenv("TELEGRAM_TOKEN"),
 		TelegramChatID:  os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramAPI:     env("TELEGRAM_API", telegramAPI),

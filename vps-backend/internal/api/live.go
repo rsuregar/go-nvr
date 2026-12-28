@@ -74,6 +74,7 @@ type mediaRequest struct {
 	Action   string `json:"action"`
 	Path     string `json:"path"`
 	Protocol string `json:"protocol"`
+	Password string `json:"password"`
 }
 
 // mediaMTXAuth menjawab "bolehkah?" dari MediaMTX. Permintaan lewat Caddy (dari internet) ditolak.
@@ -97,8 +98,9 @@ func (s *Server) mediaMTXAuth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// mediaAllowed: menonton hanya dari VPS sendiri (Caddy sudah memeriksa orangnya), dan menyiarkan
-// hanya STB gedung itu ke kamera gedungnya (PRD 6.6).
+// mediaAllowed: menonton hanya dari VPS sendiri (Caddy atau server sudah memeriksa orangnya), dan
+// menyiarkan hanya STB gedung itu ke kamera gedungnya (PRD 6.6). Tanpa LIVE_SECRET "VPS sendiri"
+// dikenali dari alamatnya; dengan LIVE_SECRET alamat tidak dipercaya sama sekali.
 func (s *Server) mediaAllowed(ctx context.Context, in mediaRequest) (bool, error) {
 	ip, err := netip.ParseAddr(in.IP)
 	if err != nil {
@@ -109,9 +111,15 @@ func (s *Server) mediaAllowed(ctx context.Context, in mediaRequest) (bool, error
 	if u, err := url.Parse(s.Cfg.LivePublishURL); err == nil && u.Hostname() == ip.String() {
 		self = true
 	}
+	trusted := self
+	if s.Cfg.LiveSecret != "" {
+		trusted = same(in.Password, s.Cfg.LiveSecret)
+	}
 	switch in.Action {
 	case "read", "playback":
-		return self, nil
+		return trusted, nil
+	case "api": // tanpa LIVE_SECRET API tidak pernah diizinkan lewat sini
+		return s.Cfg.LiveSecret != "" && trusted, nil
 	case "publish":
 	default:
 		return false, nil
@@ -120,7 +128,7 @@ func (s *Server) mediaAllowed(ctx context.Context, in mediaRequest) (bool, error
 		return false, nil
 	}
 	if strings.HasSuffix(in.Path, h264Suffix) {
-		return self, nil
+		return trusted, nil
 	}
 	slug, code, _ := strings.Cut(in.Path, "/")
 	cam, err := s.Store.CameraByPath(ctx, slug, code)
@@ -131,5 +139,12 @@ func (s *Server) mediaAllowed(ctx context.Context, in mediaRequest) (bool, error
 		return false, err
 	}
 	ws, err := s.Store.WorkspaceByID(ctx, cam.WorkspaceID)
-	return err == nil && ws.WireGuardIP == ip.String(), err
+	if err != nil {
+		return false, err
+	}
+	if s.Cfg.LiveSecret != "" && same(in.Password, s.publishToken(ws.ID)) {
+		return true, nil
+	}
+	// Lewat WireGuard: alamat STB sendiri sudah membuktikan gedungnya.
+	return ws.WireGuardIP == ip.String() && (s.Cfg.LiveSecret == "" || !self), nil
 }

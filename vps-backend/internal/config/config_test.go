@@ -23,6 +23,7 @@ func TestTunnelNeedsLocalMediaMTX(t *testing.T) {
 	} {
 		t.Setenv("LIVE_PUBLISH_URL", url)
 		t.Setenv("LIVE_TUNNEL", "1")
+		t.Setenv("LIVE_SECRET", "0123456789abcdef0123456789abcdef")
 		if c, err := Load(); (err == nil) != ok || (ok && !c.LiveTunnel) {
 			t.Errorf("%q: %v", url, err)
 		}

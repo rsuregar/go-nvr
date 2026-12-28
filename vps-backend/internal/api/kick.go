@@ -58,6 +58,7 @@ func (s *Server) mediaAPI(ctx context.Context, method, path string, out any) err
 	if err != nil {
 		return err
 	}
+	s.authorizeMedia(req)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
@@ -73,4 +74,11 @@ func (s *Server) mediaAPI(ctx context.Context, method, path string, out any) err
 		return nil
 	}
 	return json.NewDecoder(res.Body).Decode(out)
+}
+
+// authorizeMedia memasang rahasia untuk permintaan server ke MediaMTX.
+func (s *Server) authorizeMedia(r *http.Request) {
+	if s.Cfg.LiveSecret != "" {
+		r.SetBasicAuth("netra", s.Cfg.LiveSecret)
+	}
 }
