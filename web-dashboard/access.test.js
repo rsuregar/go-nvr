@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shareTargets, shareRows, roleText, grantScopes } from './public/access.js';
+import { shareTargets, shareRows, roleText, grantScopes, userGroups } from './public/access.js';
 
 const workspaces = [{ id: 1, name: 'SD' }, { id: 2, name: 'TK' }];
 const cameras = [[{ id: 10, name: 'Gerbang' }, { id: 11, name: 'Lobi' }], [{ id: 20, name: 'Lobi' }]];
@@ -66,4 +66,11 @@ test('beri akses: satu kiriman per kelompok yang dicentang', () => {
   assert.deepEqual(grantScopes('g', []), []);
   assert.deepEqual(grantScopes('w:1', [5]), [{ workspace_id: 1 }]); // centang kelompok yang tersembunyi diabaikan
   assert.deepEqual(grantScopes('c:10'), [{ camera_id: 10 }]);
+});
+
+test('kelompok tiap orang, urut seperti daftar kelompok', () => {
+  const list = [{ id: 5, name: 'Parkir' }, { id: 6, name: 'Taman' }, { id: 7, name: 'Lobi' }];
+  const mine = [...permissions, { user_id: 3, group_id: 7 }, { user_id: 3, group_id: 5 }, { user_id: 1, group_id: 6 }];
+  assert.deepEqual(userGroups({ id: 3 }, mine, list), ['Parkir', 'Lobi']);
+  assert.deepEqual(userGroups({ id: 2 }, mine, list), []);
 });

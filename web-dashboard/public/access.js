@@ -44,6 +44,11 @@ export function grantScopes(key, groupIds = []) {
   return [{ [SCOPE_FIELDS[kind]]: Number(id) }];
 }
 
+export function userGroups(user, permissions, groups) {
+  const mine = new Set(permissions.filter((p) => p.user_id === user.id).map((p) => p.group_id));
+  return groups.filter((g) => mine.has(g.id)).map((g) => g.name);
+}
+
 export function roleText(user, permissions, names) {
   if (user.is_super_admin) return 'Super Admin';
   const mine = permissions.filter((p) => p.user_id === user.id);

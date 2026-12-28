@@ -2,7 +2,7 @@
 import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unauthorized } from './ui.js';
 import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
-import { shareTargets, shareRows, roleText, grantScopes } from './access.js';
+import { shareTargets, shareRows, roleText, grantScopes, userGroups } from './access.js';
 
 const SECTIONS = {
   kelola: { title: 'Gedung & kamera', add: '+ Gedung baru' },
@@ -443,11 +443,14 @@ function drawUsers() {
         act('Hapus', () => save(url, 'DELETE'), `Hapus user ${user.email}? Izin dan perangkatnya ikut terhapus.`, 'btn-danger'),
       );
     }
+    const role = cell('', roleText(user, data.permissions, names));
+    const groups = userGroups(user, data.permissions, data.groups);
+    if (groups.length) role.append(element('span', 'block text-xs text-muted', `Kelompok: ${groups.join(', ')}`));
     const row = element('tr', '');
     row.append(
       cell('font-semibold', self ? `${user.name} (Anda)` : user.name),
       cell('text-soft', user.email),
-      cell('', roleText(user, data.permissions, names)),
+      role,
       cell(user.disabled ? 'text-muted' : 'text-good', user.disabled ? 'Nonaktif' : 'Aktif'),
       cell('', actions),
     );
