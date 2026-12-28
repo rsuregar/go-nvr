@@ -6,12 +6,17 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** Live dicoba berurutan; versi _h264 diolah server hanya bila ada yang menonton. */
-fun liveUrls(api: Api, site: Site): List<String> = listOf("", "_h264").map { suffix ->
-    api.base.newBuilder()
-        .addPathSegments("live/${site.workspace.slug}/${site.camera.code}$suffix/index.m3u8")
-        .build().toString()
+/** Satu cara memutar live: WebRTC (realtime, alamat WHEP) atau HLS (telat beberapa detik). */
+data class LiveSource(val url: String, val webrtc: Boolean)
+
+/** Dicoba berurutan, sama dengan web; versi _h264 diolah server hanya bila ada yang menonton. */
+fun liveSources(api: Api, site: Site): List<LiveSource> = listOf("", "_h264").flatMap { suffix ->
+    val path = "${site.workspace.slug}/${site.camera.code}$suffix"
+    fun source(address: String, webrtc: Boolean) = LiveSource(api.base.newBuilder().addPathSegments(address).build().toString(), webrtc)
+    listOf(source("webrtc/$path/whep", true), source("live/$path/index.m3u8", false))
 }
+
+fun liveUrls(api: Api, site: Site): List<String> = liveSources(api, site).filterNot { it.webrtc }.map { it.url }
 
 /** Jumlah kamera per halaman (PRD 8.1). */
 val GRID_SIZES = listOf(1, 2, 4, 6, 9, 12, 16)

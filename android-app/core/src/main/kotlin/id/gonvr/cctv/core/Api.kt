@@ -123,6 +123,17 @@ class Api(val base: HttpUrl, var token: String? = null, client: OkHttpClient = O
     suspend fun clip(camera: Long, start: Instant, seconds: Int, out: OutputStream): Int =
         download("api/cameras/$camera/clip", out, listOf("start" to start.toString(), "duration" to seconds.toString()))
 
+    /** WebRTC: kirim tawaran pemutar, terima jawaban server. Server menunggu kameranya menyala dulu. */
+    suspend fun whep(url: String, offer: String): String {
+        // Isi dikirim sebagai byte: untuk String, OkHttp menambah charset yang ditolak MediaMTX.
+        val builder = Request.Builder().url(url).post(offer.toByteArray().toRequestBody("application/sdp".toMediaType()))
+        for ((name, value) in headers()) builder.header(name, value)
+        return run(builder.build()) {
+            check(it)
+            it.body!!.string()
+        }
+    }
+
     /** Kepala yang juga dipakai pemutar video. */
     fun headers(): Map<String, String> = token?.let { mapOf("Authorization" to "Bearer $it") } ?: emptyMap()
 

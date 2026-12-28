@@ -71,8 +71,32 @@ class ApiTest {
         reply("""[{"id":5,"code":"a","name":"Gerbang","is_active":true},{"id":6,"code":"b","name":"Lama","is_active":false}]""")
         val sites = api.sites()
         assertEquals(listOf("SD - Gerbang"), sites.map { it.title })
-        assertEquals(listOf("live/g1/a/index.m3u8", "live/g1/a_h264/index.m3u8"),
-            liveUrls(api, sites[0]).map { it.removePrefix(server.url("/").toString()) })
+        assertEquals(
+            listOf("webrtc/g1/a/whep", "live/g1/a/index.m3u8", "webrtc/g1/a_h264/whep", "live/g1/a_h264/index.m3u8"),
+            liveSources(api, sites[0]).map { it.url.removePrefix(server.url("/").toString()) },
+        )
+        assertEquals(listOf(true, false, true, false), liveSources(api, sites[0]).map { it.webrtc })
+    }
+
+    @Test fun whepSendsOfferAndReturnsAnswer() = runBlocking {
+        api.token = "abc"
+        reply("v=0 jawaban", 201)
+        assertEquals("v=0 jawaban", api.whep(server.url("webrtc/g1/a/whep").toString(), "v=0 tawaran"))
+        val sent = server.takeRequest()
+        assertEquals("POST", sent.method)
+        assertEquals("/webrtc/g1/a/whep", sent.path)
+        assertEquals("v=0 tawaran", sent.body.readUtf8())
+        // MediaMTX menolak tipe isi yang diberi tambahan charset.
+        assertEquals("application/sdp", sent.getHeader("Content-Type"))
+        assertEquals("Bearer abc", sent.getHeader("Authorization"))
+    }
+
+    @Test fun whepFailures() {
+        reply("{}", 503)
+        val off = assertThrows(ApiException::class.java) { runBlocking { api.whep(server.url("x").toString(), "v=0") } }
+        assertEquals(503, off.status)
+        reply("{}", 401)
+        assertThrows(Unauthorized::class.java) { runBlocking { api.whep(server.url("x").toString(), "v=0") } }
     }
 
     @Test fun groupsList() = runBlocking {
