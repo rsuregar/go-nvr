@@ -217,6 +217,8 @@ func TestEveryRouteGuarded(t *testing.T) {
 		"GET /api/cameras/{id}/clip":           {id("/api/cameras/%d/clip", w.a1), nil, [8]int{401, 400, 400, 403, 400, 403, 404, 403}},     // tanpa jam: 400
 		"GET /api/cameras/{id}/snapshot":       {id("/api/cameras/%d/snapshot", w.a2), nil, [8]int{401, 404, 404, 404, 404, 404, 404, 404}}, // tanpa rekaman; izin di TestSnapshot
 		"GET /api/live/auth":                   {"/api/live/auth", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 404}},                     // tanpa alamat asal
+		"GET /live/":                           {"/live/x", nil, [8]int{401, 404, 404, 404, 404, 404, 404, 404}},                            // isi izinnya di TestLiveProxy
+		"POST /webrtc/":                        {"/webrtc/x", empty, [8]int{401, 404, 404, 404, 404, 404, 404, 404}},
 	}
 	// Login dan logout terbuka; /api/edge memakai kunci STB, diuji terpisah.
 	open := map[string]bool{"POST /api/auth/login": true, "POST /api/auth/logout": true,

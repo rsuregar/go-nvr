@@ -29,23 +29,32 @@ var (
 // liveAuth dipanggil Caddy (forward_auth) untuk setiap permintaan live.
 func (s *Server) liveAuth(w http.ResponseWriter, r *http.Request) {
 	path, _, _ := strings.Cut(r.Header.Get("X-Forwarded-Uri"), "?")
+	if s.admitLive(w, r, path) {
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// admitLive memutuskan apakah pemanggil boleh mengambil path live ini, sambil menunggu STB mulai
+// menyiarkan. Bila tidak boleh, balasannya sudah ditulis.
+func (s *Server) admitLive(w http.ResponseWriter, r *http.Request, path string) (ok bool) {
 	m := liveFile.FindStringSubmatch(path)
 	if m == nil {
 		m = liveWHEP.FindStringSubmatch(path)
 	}
 	if m == nil {
 		fail(w, http.StatusNotFound, "not_found")
-		return
+		return false
 	}
 	cam, err := s.liveCamera(r, m[1], m[2])
 	if err != nil {
 		failErr(w, r, err)
-		return
+		return false
 	}
 	s.watched.mark(cam.ID, s.Now())
 	switch ready, waited := s.awaitPublisher(r.Context(), m[1]+"/"+m[2]); {
 	case !ready:
 		fail(w, http.StatusServiceUnavailable, "not_publishing")
+		return false
 	case waited:
 		// Hak bisa dicabut selagi menunggu, padahal sesi yang harus diputus belum ada.
 		s.requireUser(func(w http.ResponseWriter, r *http.Request) {
@@ -53,11 +62,11 @@ func (s *Server) liveAuth(w http.ResponseWriter, r *http.Request) {
 				failErr(w, r, err)
 				return
 			}
-			w.WriteHeader(http.StatusOK)
+			ok = true
 		})(w, r)
-	default:
-		w.WriteHeader(http.StatusOK)
+		return ok
 	}
+	return true
 }
 
 // liveCamera: kamera aktif di path itu yang boleh ditonton pemanggil.

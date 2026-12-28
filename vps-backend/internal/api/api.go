@@ -91,6 +91,8 @@ func (s *Server) routes() []route {
 		{"GET /api/cameras/{id}/snapshot", s.requireUser(s.snapshot)},
 		{"GET /api/live/auth", s.requireUser(s.liveAuth)},
 		{"POST /api/live/mediamtx-auth", s.mediaMTXAuth},
+		{"GET /live/", s.requireUser(s.liveProxy)},
+		{"POST /webrtc/", s.requireUser(s.liveProxy)},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
 		{"GET /api/edge/live", s.requireEdge(s.edgeLive)},
 		{"GET /api/edge/tunnel", s.edgeTunnel},

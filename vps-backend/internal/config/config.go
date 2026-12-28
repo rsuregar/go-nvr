@@ -29,6 +29,8 @@ type Config struct {
 	RetentionDays   int
 	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
 	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
+	MediaMTXHLS     string // diisi: server sendiri yang meneruskan /live/ (tanpa Caddy); wajib loopback
+	MediaMTXWebRTC  string // sama, untuk /webrtc/
 	LiveTunnel      bool   // STB menyiarkan lewat HTTPS, bukan lewat WireGuard
 	LiveTunnelAddr  string // host:port server untuk STB, melewati CDN; kosong berarti alamat biasa
 	LiveTunnelPin   string // SHA-256 sertifikat di alamat itu, heksadesimal
@@ -59,6 +61,11 @@ func Load() (Config, error) {
 	}
 	if c.MediaMTXAPI != "" && !isLoopback(c.MediaMTXAPI) {
 		return c, errors.New("MEDIAMTX_API hanya boleh ke mesin ini")
+	}
+	for name, u := range map[string]string{"MEDIAMTX_HLS": c.MediaMTXHLS, "MEDIAMTX_WEBRTC": c.MediaMTXWebRTC} {
+		if u != "" && !isLoopback(u) {
+			return c, errors.New(name + " hanya boleh ke mesin ini")
+		}
 	}
 	if c.LiveTunnel && !isLoopback(c.LivePublishURL) {
 		return c, errors.New("LIVE_TUNNEL butuh LIVE_PUBLISH_URL ke mesin ini")
@@ -107,6 +114,8 @@ func Read() Config {
 		DriveOff:        os.Getenv("DRIVE_OFF") == "1",
 		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
 		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
+		MediaMTXHLS:     os.Getenv("MEDIAMTX_HLS"),
+		MediaMTXWebRTC:  os.Getenv("MEDIAMTX_WEBRTC"),
 		LiveTunnel:      os.Getenv("LIVE_TUNNEL") == "1",
 		LiveTunnelAddr:  os.Getenv("LIVE_TUNNEL_ADDR"),
 		LiveTunnelPin:   os.Getenv("LIVE_TUNNEL_PIN"),

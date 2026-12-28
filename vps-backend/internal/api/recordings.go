@@ -179,7 +179,8 @@ func WithWeb(api http.Handler, dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Sesudah sekali lewat HTTPS, peramban tidak mau lagi membuka alamat ini lewat http.
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/healthz" {
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/live/") ||
+			strings.HasPrefix(r.URL.Path, "/webrtc/") || r.URL.Path == "/healthz" {
 			api.ServeHTTP(w, r)
 			return
 		}
