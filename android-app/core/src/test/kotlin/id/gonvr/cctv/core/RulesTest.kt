@@ -3,6 +3,7 @@ package id.gonvr.cctv.core
 import java.time.ZoneId
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -118,5 +119,92 @@ class RulesTest {
         // Sedang menunggu data (tidak ada posisi) lalu lanjut di posisi yang sama: belum maju.
         repeat(9) { assertFalse(stall.tick(null)) }
         assertTrue(stall.tick(5))
+    }
+
+    private val utc = ZoneId.of("UTC")
+    private val dayStart = Instant.parse("2026-12-27T00:00:00Z")
+    private val dayEnd = Instant.parse("2026-12-28T00:00:00Z")
+    private fun rec(id: Long, start: String, seconds: Long) = Recording(id, start, seconds * 1000)
+    private fun gap(from: String, to: String) = Gap(Instant.parse("2026-12-27T${from}Z"), Instant.parse("2026-12-27T${to}Z"))
+
+    @Test fun gapsIgnoreSmallSeams() {
+        val list = listOf(
+            rec(1, "2026-12-27T00:00:00Z", 3600), rec(2, "2026-12-27T01:00:30Z", 3570), rec(3, "2026-12-27T03:00:00Z", 75600),
+        )
+        assertEquals(dayEnd, horizon(list, dayStart, dayEnd, Instant.parse("2026-12-29T00:00:00Z")))
+        assertEquals(listOf(gap("02:00:00", "03:00:00")), gaps(list, dayStart, dayEnd))
+    }
+
+    @Test fun todayDoesNotBlameWhatIsNotUploadedYet() {
+        val list = listOf(rec(1, "2026-12-27T00:00:00Z", 3600))
+        assertEquals(Instant.parse("2026-12-27T01:00:00Z"), horizon(list, dayStart, dayEnd, Instant.parse("2026-12-27T01:10:00Z")))
+        assertEquals(Instant.parse("2026-12-27T01:45:00Z"), horizon(list, dayStart, dayEnd, Instant.parse("2026-12-27T02:00:00Z")))
+        // Tanpa rekaman sama sekali: tidak ada yang dirinci.
+        assertEquals(dayStart, horizon(emptyList(), dayStart, dayEnd, Instant.parse("2026-12-29T00:00:00Z")))
+    }
+
+    @Test fun recordingsAreGroupedPerHourNewestFirst() {
+        // 00.00-01.00 penuh, 01.00-01.10 kosong, 01.10-01.30 ada.
+        val list = (0 until 12).map { rec(it.toLong(), "2026-12-27T00:%02d:00Z".format(it * 5), 300) } +
+            (2 until 6).map { rec(100L + it, "2026-12-27T01:%02d:00Z".format(it * 5), 300) }
+        val end = horizon(list, dayStart, dayEnd, Instant.parse("2026-12-27T01:32:00Z"))
+        val groups = hourGroups(list, dayStart, end)
+        assertEquals(listOf("2026-12-27T01:00:00Z", "2026-12-27T00:00:00Z"), groups.map { it.start.toString() })
+        assertEquals(listOf(4, 12), groups.map { it.count })
+        assertEquals(listOf(10L, 0L), groups.map { it.gapMinutes })
+        assertEquals(List(2) { Slot.GAP } + List(4) { Slot.RECORDED } + List(6) { Slot.LATER }, groups[0].slots)
+        assertEquals(List(12) { Slot.RECORDED }, groups[1].slots)
+        assertEquals(emptyList<HourGroup>(), hourGroups(emptyList(), dayStart, dayStart))
+    }
+
+    @Test fun gapTextIsShort() {
+        assertEquals("", gapText(emptyList(), utc, dayEnd))
+        assertEquals("Terputus: 09.00–10.00", gapText(listOf(gap("02:00:00", "03:00:00")), ZoneId.of("Asia/Jakarta"), dayEnd))
+        assertEquals(
+            "Terputus: 02.00–03.00, 02.00–03.00, 02.00–03.00, dan 2 lagi",
+            gapText(List(5) { gap("02:00:00", "03:00:00") }, utc, dayEnd),
+        )
+        assertEquals("Terputus: 23.00–24.00", gapText(listOf(Gap(Instant.parse("2026-12-27T23:00:00Z"), dayEnd)), utc, dayEnd))
+    }
+
+    @Test fun calendarMarksDaysWithRecordings() {
+        val cells = monthCells(YearMonth.of(2026, 12)) // 1 Des 2026 hari Selasa
+        assertEquals(listOf(null, LocalDate.of(2026, 12, 1)), cells.take(2))
+        assertEquals(LocalDate.of(2026, 12, 31), cells.last())
+        assertEquals(6, monthCells(YearMonth.of(2026, 11)).indexOf(LocalDate.of(2026, 11, 1)))
+        assertEquals("Desember 2026", monthLabel(YearMonth.of(2026, 12)))
+
+        val today = LocalDate.of(2026, 12, 28)
+        val days = setOf(today.minusDays(1))
+        assertEquals(DayState.RECORDED, dayState(today.minusDays(1), days, today))
+        assertEquals(DayState.EMPTY, dayState(today.minusDays(2), days, today))
+        assertEquals(DayState.FUTURE, dayState(today.plusDays(1), days, today))
+        assertEquals(DayState.UNKNOWN, dayState(today.minusDays(2), null, today))
+        assertTrue(canPick(today, days, today)) // hari ini selalu bisa dibuka
+        assertFalse(canPick(today.minusDays(2), days, today))
+        assertFalse(canPick(today.plusDays(1), days, today))
+    }
+
+    @Test fun deadCameraSaysWhatToCheck() {
+        val now = Instant.parse("2026-12-27T05:00:00Z") // 12.00 WIB
+        val cam = Camera(7, "lobi", "Lobi")
+        fun help(ws: Workspace) = cameraHelp(Site(ws, cam), now)
+        val off = help(smp.copy(canManage = true, node = Node(false, "2026-12-27T04:02:00Z")))
+        assertEquals("STB gedung tidak tersambung", off.title)
+        assertEquals("Sejak hari ini 11.02. Rekaman mungkin masih jalan di STB.", off.cause)
+        assertEquals("STB gedung hidup. Masalahnya di kamera ini.", help(smp.copy(canManage = true, node = Node(true, "2026-12-27T05:00:00Z"))).cause)
+        assertEquals("STB gedung belum pernah tersambung.", help(smp.copy(canManage = true)).cause)
+        val viewer = help(smp)
+        assertEquals("Kamera tidak merekam", viewer.title)
+        assertEquals("Beri tahu admin gedung.", viewer.cause)
+        assertEquals("Sebut nama kamera: SMP - Lobi.", viewer.steps.last())
+    }
+
+    @Test fun lastSeenIsRelative() {
+        val zone = ZoneId.of("Asia/Jakarta")
+        val now = Instant.parse("2026-12-27T05:00:00Z")
+        assertEquals("hari ini 11.02", whenText(Instant.parse("2026-12-27T04:02:00Z"), now, zone))
+        assertEquals("kemarin 23.59", whenText(Instant.parse("2026-12-26T16:59:00Z"), now, zone))
+        assertEquals("3 Des 07.00", whenText(Instant.parse("2026-12-03T00:00:00Z"), now, zone))
     }
 }

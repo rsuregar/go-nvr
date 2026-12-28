@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dayRange, layout, segmentAt, nextSegment, hourWindow } from './public/timeline.js';
+import { dayRange, layout, segmentAt, nextSegment, hourWindow, gaps, gapText } from './public/timeline.js';
 
 const seg = (iso, seconds) => ({ started_at: iso, duration_ms: seconds * 1000 });
 const at = (iso) => Date.parse(iso);
@@ -61,4 +61,30 @@ test('garis waktu Pantau: enam jam, berakhir di jam penuh berikutnya', () => {
   // Tepat di jam penuh: jam itu belum habis dipakai.
   const sharp = Date.parse('2026-12-27T04:00:00Z');
   assert.equal(hourWindow(sharp, 6).to, Date.parse('2026-12-27T05:00:00Z'));
+});
+
+const day = [at('2026-12-27T00:00:00Z'), at('2026-12-28T00:00:00Z')];
+const span = (from, to) => ({ from: at(from), to: at(to) });
+
+test('gaps melaporkan bagian tanpa rekaman, sela kecil diabaikan', () => {
+  const list = [seg('2026-12-27T00:00:00Z', 3600), seg('2026-12-27T01:00:30Z', 3570), seg('2026-12-27T03:00:00Z', 75600)];
+  assert.deepEqual(gaps(list, ...day, at('2026-12-29T00:00:00Z')), [span('2026-12-27T02:00:00Z', '2026-12-27T03:00:00Z')]);
+});
+
+test('gaps hari ini tidak menuduh bagian yang belum sempat terunggah', () => {
+  const list = [seg('2026-12-27T00:00:00Z', 3600)];
+  assert.deepEqual(gaps(list, ...day, at('2026-12-27T01:10:00Z')), []);
+  assert.deepEqual(gaps(list, ...day, at('2026-12-27T02:00:00Z')), [span('2026-12-27T01:00:00Z', '2026-12-27T01:45:00Z')]);
+});
+
+test('gaps kosong untuk hari tanpa rekaman sama sekali', () => {
+  assert.deepEqual(gaps([], ...day, at('2026-12-29T00:00:00Z')), []);
+});
+
+test('gapText memakai jam gedung, meringkas yang panjang, tengah malam ditulis 24.00', () => {
+  const one = span('2026-12-27T02:00:00Z', '2026-12-27T03:00:00Z');
+  assert.equal(gapText([], 'Asia/Jakarta', day[1]), '');
+  assert.equal(gapText([one], 'Asia/Jakarta', day[1]), 'Terputus: 09.00–10.00');
+  assert.equal(gapText([one, one, one, one, one], 'UTC', day[1]), 'Terputus: 02.00–03.00, 02.00–03.00, 02.00–03.00, dan 2 lagi');
+  assert.equal(gapText([span('2026-12-27T23:00:00Z', '2026-12-28T00:00:00Z')], 'UTC', day[1]), 'Terputus: 23.00–24.00');
 });

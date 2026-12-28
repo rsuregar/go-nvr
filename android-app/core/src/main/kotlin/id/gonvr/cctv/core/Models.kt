@@ -7,7 +7,21 @@ import kotlinx.serialization.Serializable
 data class Me(val name: String, val email: String)
 
 @Serializable
-data class Workspace(val id: Long, val slug: String, val name: String, val timezone: String)
+data class Workspace(
+    val id: Long,
+    val slug: String,
+    val name: String,
+    val timezone: String,
+    @SerialName("can_manage") val canManage: Boolean = false,
+    val node: Node? = null, // keadaan STB; server hanya mengirimnya ke pengelola
+)
+
+@Serializable
+data class Node(val online: Boolean, @SerialName("last_seen_at") val lastSeenAt: String)
+
+/** Hari (tanggal jam gedung) yang punya rekaman, dan berapa hari rekaman disimpan. */
+@Serializable
+data class RecordingDays(val days: List<String>, @SerialName("retention_days") val retentionDays: Int = 0)
 
 @Serializable
 data class Camera(
@@ -17,6 +31,7 @@ data class Camera(
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("can_download") val canDownload: Boolean = false,
     val recording: Boolean = false,
+    @SerialName("last_recording_at") val lastRecordingAt: String? = null,
     @SerialName("main_codec") val mainCodec: String = "",
     @SerialName("sub_codec") val subCodec: String = "",
 )

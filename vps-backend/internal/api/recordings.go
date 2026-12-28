@@ -75,6 +75,33 @@ func (s *Server) recordings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// recordingDays dipakai kalender: hari (menurut jam gedung) yang punya rekaman, dan lama disimpan.
+func (s *Server) recordingDays(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	var cam store.Camera
+	if err == nil {
+		cam, err = s.viewableCamera(r, id)
+	}
+	var ws store.Workspace
+	if err == nil {
+		ws, err = s.Store.WorkspaceByID(r.Context(), cam.WorkspaceID)
+	}
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	zone, err := time.LoadLocation(ws.Timezone)
+	if err != nil {
+		zone = time.UTC
+	}
+	days, err := s.Store.RecordingDays(r.Context(), id, zone)
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"days": days, "retention_days": s.Cfg.RetentionDays})
+}
+
 // viewableRecording memuat rekaman siap dari kamera yang boleh dilihat.
 func (s *Server) viewableRecording(r *http.Request) (store.Recording, store.Camera, error) {
 	id, err := pathID(r)

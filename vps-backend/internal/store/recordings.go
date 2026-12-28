@@ -85,6 +85,31 @@ func (s *Store) ReadyRecordings(ctx context.Context, cameraID int64, from, to ti
 	return collect(rows, err, scanRecording)
 }
 
+// RecordingDays mengembalikan tanggal (menurut zona itu) yang punya rekaman siap, urut.
+func (s *Store) RecordingDays(ctx context.Context, cameraID int64, zone *time.Location) ([]string, error) {
+	// Dikelompokkan per seperempat jam, langkah terkecil selisih zona waktu: retensi panjang tidak memuat jutaan baris.
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT TIMESTAMPDIFF(MINUTE, '2000-01-01', started_at) DIV 15 AS q FROM recordings
+		 WHERE camera_id = ? AND status = 'ready' ORDER BY q`, cameraID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	epoch := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	days := []string{}
+	for rows.Next() {
+		var q int64
+		if err := rows.Scan(&q); err != nil {
+			return nil, err
+		}
+		day := epoch.Add(time.Duration(q) * 15 * time.Minute).In(zone).Format("2006-01-02")
+		if len(days) == 0 || days[len(days)-1] != day {
+			days = append(days, day)
+		}
+	}
+	return days, rows.Err()
+}
+
 // effectiveTime adalah waktu yang menentukan umur rekaman. Jam STB yang belum tersinkron tidak
 // dipercaya, supaya rekaman baru tidak langsung dianggap lama.
 const effectiveTime = `IF(time_uncertain, COALESCE(uploaded_at, created_at), started_at)`

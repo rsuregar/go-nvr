@@ -105,6 +105,8 @@ class Api(val base: HttpUrl, var token: String? = null, client: OkHttpClient = O
     suspend fun recordings(camera: Long, from: Instant, to: Instant): List<Recording> =
         get("api/cameras/$camera/recordings", "from" to from.toString(), "to" to to.toString())
 
+    suspend fun recordingDays(camera: Long): RecordingDays = get("api/cameras/$camera/recording-days")
+
     fun streamUrl(recording: Long): String = url("api/recordings/$recording/stream").toString()
     fun downloadPath(recording: Long): String = "api/recordings/$recording/download"
 

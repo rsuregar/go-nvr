@@ -1,4 +1,5 @@
-import { dayRange, layout, segmentAt, nextSegment } from './timeline.js';
+import { dayRange, layout, segmentAt, nextSegment, gaps, gapText } from './timeline.js';
+import { renderCalendar } from './calendar.js';
 import { $, api, element, button, handleUnauthorized, Unauthorized } from './ui.js';
 import { openClip, dateIn } from './clipdialog.js';
 import { renderTree, markSelected, handlePick } from './sidebar.js';
@@ -18,6 +19,9 @@ const state = {
   speed: 1,
   request: 0, // untuk mengabaikan balasan lama
   pending: null, // saat yang diminta dari halaman Pantau, menunggu rekaman termuat
+  days: null, // Set tanggal berrekaman kamera terpilih; null selama belum dimuat
+  retention: 0,
+  month: '', // bulan yang tampil di kalender
 };
 
 // ---- masuk dan keluar ----
@@ -239,6 +243,7 @@ handlePick((camera, workspace) => {
 });
 
 function chooseCamera(camera, workspace) {
+  if (state.camera?.id !== camera.id) state.days = null;
   state.camera = { id: camera.id, name: camera.name, can_download: camera.can_download, workspace };
   $('title').textContent = `${workspace.name} / ${camera.name}`;
   if (!$('date').value) $('date').value = dateIn(workspace.timezone, Date.now());
@@ -261,6 +266,8 @@ function refreshChosen(cameras) {
   state.segments = [];
   state.pending = null;
   $('segments').replaceChildren();
+  $('calendar').hidden = true;
+  $('gaps').textContent = '';
   $('title').textContent = 'Pilih kamera';
   $('status').textContent = '';
   $('retry').hidden = true;
@@ -286,12 +293,43 @@ handleOpenRecording((camera, ms) => {
   location.hash = '#rekaman';
 });
 
-$('date').addEventListener('change', () => {
-  if (!state.camera || !$('date').value) return;
-  state.pending = null;
-  loadDay();
-});
 $('retry').addEventListener('click', () => loadDay());
+
+// ---- kalender ----
+
+function drawCalendar() {
+  if (!state.camera) return;
+  $('calendar').hidden = false;
+  renderCalendar($('calendar'), {
+    month: state.month,
+    selected: $('date').value,
+    days: state.days,
+    today: dateIn(state.camera.workspace.timezone, Date.now()),
+    retention: state.retention,
+    onPick(date) {
+      $('date').value = date;
+      state.pending = null;
+      loadDay();
+    },
+    onMonth(month) {
+      state.month = month;
+      drawCalendar();
+    },
+  });
+}
+
+// Dimuat ulang tiap ganti hari: hari ini bisa baru saja punya rekaman.
+async function loadDays(camera) {
+  try {
+    const { days, retention_days: retention } = await api(`/api/cameras/${camera}/recording-days`);
+    if (state.camera?.id !== camera) return;
+    state.days = new Set(days);
+    state.retention = retention;
+    drawCalendar();
+  } catch {
+    // Kalender tetap bisa dipakai tanpa tanda; galat masuk ditangani api().
+  }
+}
 
 // ---- rekaman satu hari ----
 
@@ -302,6 +340,9 @@ async function loadDay() {
   state.day = { from: +from, to: +to };
   state.segments = [];
   render();
+  state.month = $('date').value.slice(0, 7);
+  drawCalendar();
+  loadDays(state.camera.id);
   $('retry').hidden = true;
   $('status').textContent = 'Memuat rekaman...';
   try {
@@ -339,7 +380,16 @@ function render() {
     bar.style.width = `${widthPct}%`;
     return bar;
   });
-  $('segments').replaceChildren(...bars);
+  const { from, to } = state.day;
+  const holes = gaps(state.segments, from, to, Date.now());
+  const red = holes.map((hole) => {
+    const bar = element('div', 'absolute inset-y-[5px] bg-[#7a3530]');
+    bar.style.left = `${((hole.from - from) / (to - from)) * 100}%`;
+    bar.style.width = `${((hole.to - hole.from) / (to - from)) * 100}%`;
+    return bar;
+  });
+  $('segments').replaceChildren(...red, ...bars);
+  $('gaps').textContent = gapText(holes, state.camera.workspace.timezone, to);
 }
 
 // ---- pemutar ----

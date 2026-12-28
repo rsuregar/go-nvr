@@ -85,6 +85,7 @@ func (s *Server) routes() []route {
 		{"PUT /api/permissions", s.requireUser(s.setPermission)},
 		{"DELETE /api/permissions", s.requireUser(s.deletePermission)},
 		{"GET /api/cameras/{id}/recordings", s.requireUser(s.recordings)},
+		{"GET /api/cameras/{id}/recording-days", s.requireUser(s.recordingDays)},
 		{"GET /api/recordings/{id}/stream", s.requireUser(s.stream)},
 		{"GET /api/recordings/{id}/download", s.requireUser(s.download)},
 		{"GET /api/cameras/{id}/clip", s.requireUser(s.clip)},

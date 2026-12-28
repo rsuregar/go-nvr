@@ -128,6 +128,24 @@ func TestListRecordings(t *testing.T) {
 	e.want(e.do("GET", "/api/cameras/999/recordings?from=2026-12-26T17:00:00Z&to=2026-12-27T17:00:00Z", nil, c), 404, "")
 }
 
+// Kalender menandai hari menurut jam gedung, bukan UTC.
+func TestRecordingDays(t *testing.T) {
+	e := newEdgeEnv(t)
+	c := cookie(e.session())
+	days := func(cam int64) *httptest.ResponseRecorder {
+		return e.do("GET", fmt.Sprintf("/api/cameras/%d/recording-days", cam), nil, c)
+	}
+	e.want(days(e.cam), 200, `{"days":[],"retention_days":30}`)
+	e.recordingAt("a", "2026-12-25T16:59:00Z", 1000, "satu") // 25 Des 23:59 WIB
+	e.recordingAt("b", "2026-12-25T17:00:00Z", 1000, "dua")  // 26 Des 00:00 WIB
+	e.recordingAt("c", "2026-12-27T05:00:00Z", 1000, "tiga")
+	pending := e.segment("d", "belum selesai")
+	pending.body["started_at"] = "2026-12-20T05:00:00Z"
+	e.start(pending)
+	e.want(days(e.cam), 200, `{"days":["2026-12-25","2026-12-26","2026-12-27"],"retention_days":30}`)
+	e.want(days(999), 404, "")
+}
+
 func TestBrowseHasNoSecrets(t *testing.T) {
 	e := newEdgeEnv(t)
 	e.upload(e.segment("a", "video"))

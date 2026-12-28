@@ -53,3 +53,32 @@ export function hourWindow(nowMs, hours) {
   const to = (Math.floor(nowMs / hour) + 1) * hour;
   return { from: to - hours * hour, to };
 }
+
+const GAP_MIN = 60e3;
+const UPLOAD_GRACE = 15 * 60e3;
+
+// Bagian satu hari tanpa rekaman. Segmen hari ini baru terunggah beberapa menit sesudah selesai,
+// jadi ujung yang baru lewat tidak dituduh putus. Hari tanpa rekaman sama sekali tidak dirinci.
+export function gaps(segments, fromMs, toMs, nowMs) {
+  if (!segments.length) return [];
+  const lastEnd = Math.max(...segments.map(endOf));
+  const end = Math.min(toMs, nowMs, Math.max(lastEnd, nowMs - UPLOAD_GRACE));
+  const found = [];
+  let covered = fromMs;
+  for (const s of segments) {
+    const start = Math.min(startOf(s), end);
+    if (start - covered >= GAP_MIN) found.push({ from: covered, to: start });
+    covered = Math.max(covered, endOf(s));
+  }
+  if (end - covered >= GAP_MIN) found.push({ from: covered, to: end });
+  return found;
+}
+
+export function gapText(list, timeZone, dayEnd) {
+  if (!list.length) return '';
+  const time = new Intl.DateTimeFormat('id-ID', { timeZone, hour: '2-digit', minute: '2-digit' });
+  const show = (ms) => (ms === dayEnd ? '24.00' : time.format(ms));
+  const parts = list.slice(0, 3).map((g) => `${show(g.from)}–${show(g.to)}`);
+  if (list.length > 3) parts.push(`dan ${list.length - 3} lagi`);
+  return `Terputus: ${parts.join(', ')}`;
+}

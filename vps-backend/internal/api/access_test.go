@@ -212,6 +212,7 @@ func TestEveryRouteGuarded(t *testing.T) {
 		"PUT /api/permissions":                 {"/api/permissions", map[string]any{"email": "tidak-ada@contoh.id", "workspace_id": w.a, "role": "viewer"}, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},
 		"DELETE /api/permissions":              {id("/api/permissions?user_id=999999&workspace_id=%d", w.a), nil, [8]int{401, 404, 404, 403, 403, 403, 404, 403}},
 		"GET /api/cameras/{id}/recordings":     {id("/api/cameras/%d/recordings", w.a1) + day, nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
+		"GET /api/cameras/{id}/recording-days": {id("/api/cameras/%d/recording-days", w.a1), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
 		"GET /api/recordings/{id}/stream":      {streamURL(w.rec), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
 		"GET /api/recordings/{id}/download":    {id("/api/recordings/%d/download", w.rec), nil, [8]int{401, 200, 200, 403, 200, 403, 404, 403}},
 		"GET /api/cameras/{id}/clip":           {id("/api/cameras/%d/clip", w.a1), nil, [8]int{401, 400, 400, 403, 400, 403, 404, 403}},     // tanpa jam: 400

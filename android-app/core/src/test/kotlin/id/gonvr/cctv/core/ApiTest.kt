@@ -41,6 +41,22 @@ class ApiTest {
         assertEquals("Bearer abc", server.takeRequest().getHeader("Authorization"))
     }
 
+    @Test fun recordingDaysAndStatusAreRead() = runBlocking {
+        reply("""{"days":["2026-12-25","2026-12-27"],"retention_days":30}""")
+        val days = api.recordingDays(7)
+        assertEquals("/api/cameras/7/recording-days", server.takeRequest().path)
+        assertEquals(listOf("2026-12-25", "2026-12-27"), days.days)
+        assertEquals(30, days.retentionDays)
+
+        reply("""[{"id":1,"slug":"smp","name":"SMP","timezone":"Asia/Jakarta","can_manage":true,
+            "node":{"online":false,"last_seen_at":"2026-12-27T04:02:00Z","disk_free":1}}]""")
+        val ws = api.workspaces().single()
+        assertEquals(true, ws.canManage)
+        assertEquals(false, ws.node?.online)
+        reply("""[{"id":7,"code":"lobi","name":"Lobi","last_recording_at":"2026-12-27T04:02:00Z"}]""")
+        assertEquals("2026-12-27T04:02:00Z", api.cameras(1).single().lastRecordingAt)
+    }
+
     @Test fun errorsAreReadable() {
         reply("""{"error":"invalid_login"}""", 401)
         val wrong = assertThrows(ApiException::class.java) { runBlocking { api.login("a", "b", "HP") } }
