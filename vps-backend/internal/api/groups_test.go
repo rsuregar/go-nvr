@@ -192,3 +192,25 @@ func TestGroupPermissionsAreRootOnly(t *testing.T) {
 		t.Errorf("izin kelompok bocor ke admin gedung: %v", got)
 	}
 }
+
+// Satu orang bisa memegang beberapa kelompok; izin unduh dan pencabutan berlaku per kelompok.
+func TestOneUserManyGroups(t *testing.T) {
+	w := newWorld(t)
+	id := w.guest()
+	parking := w.addGroup("Parkir", w.a1)
+	yard := w.addGroup("Taman", w.b1)
+	download := fmt.Sprintf("/api/recordings/%d/download", w.rec) // rekaman kamera a1
+	w.share(parking, false)
+	w.share(yard, true)
+
+	want := []string{fmt.Sprintf("Parkir:[%d]", w.a1), fmt.Sprintf("Taman:[%d]", w.b1)}
+	if got := w.groups("satpam"); !slices.Equal(got, want) {
+		t.Errorf("dua kelompok: %v, mau %v", got, want)
+	}
+	w.want(w.do("GET", download, nil, w.as["satpam"]), 403, "") // unduh di Taman tidak menular ke Parkir
+
+	w.want(w.do("DELETE", fmt.Sprintf("/api/permissions?user_id=%d&group_id=%d", id, yard), nil, w.as["super"]), 204, "")
+	if got := w.groups("satpam"); !slices.Equal(got, want[:1]) {
+		t.Errorf("sesudah satu dicabut: %v, mau %v", got, want[:1])
+	}
+}
