@@ -35,6 +35,15 @@ export function shareRows(key, workspaces, cameras, permissions, groups = []) {
   return [...direct, ...inherited.filter((p) => !listed.has(p.user_id) && listed.add(p.user_id))];
 }
 
+const SCOPE_FIELDS = { w: 'workspace_id', c: 'camera_id' };
+
+// Isi kiriman izin dari dialog "Beri akses". 'g' berarti semua kelompok yang dicentang.
+export function grantScopes(key, groupIds = []) {
+  if (key === 'g') return groupIds.map((id) => ({ group_id: id }));
+  const [kind, id] = key.split(':');
+  return [{ [SCOPE_FIELDS[kind]]: Number(id) }];
+}
+
 export function roleText(user, permissions, names) {
   if (user.is_super_admin) return 'Super Admin';
   const mine = permissions.filter((p) => p.user_id === user.id);

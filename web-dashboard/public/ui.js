@@ -91,8 +91,9 @@ export function showDialog(title, ...content) {
 }
 
 // checkList: banyak pilihan, dikelompokkan, dengan saringan. Dipakai memilih kamera dari semua gedung.
-function checkList({ name, label, sections, value = [] }) {
+function checkList({ name, label, sections, value = [], hidden = false }) {
   const box = element('fieldset', 'mt-1 flex flex-col gap-1.5');
+  box.hidden = hidden;
   box.append(element('legend', 'mb-1.5 font-semibold', label));
   const search = element('input', 'field h-9 rounded-lg');
   search.type = 'search';
@@ -130,7 +131,7 @@ function checkList({ name, label, sections, value = [] }) {
 
 // formDialog menampilkan form; dialog baru tertutup bila submit berhasil.
 // fields: [{name, label, type, value, options, required, hint, step, advanced}]
-// type 'checks': {sections: [[judul, [[nomor, teks]]]], value: [nomor]} menghasilkan daftar nomor.
+// type 'checks': {sections: [[judul, [[nomor, teks]]]], value: [nomor], hidden} menghasilkan daftar nomor.
 // advanced: disimpan di bagian "Pengaturan lanjutan" yang tertutup saat membuat baru.
 export function formDialog(title, fields, submit, { onInput, action = 'Simpan', note, openAdvanced = false } = {}) {
   const dialog = element('dialog', 'dialog');

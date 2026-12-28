@@ -167,7 +167,7 @@ IP WireGuard yang dipakai:
 
 Menu **Kelola > Tambah gedung**, isi IP WireGuard sesuai tabel. **Kunci STB tampil satu kali**; salin. Lalu **Tambah kamera**: IP kamera dan kode verifikasi.
 
-Sesudah kamera terdaftar, Super Admin bisa membuat **Kelola > Kelompok**: daftar kamera dari gedung mana saja (misalnya "Parkir"), lalu memberi akses lihat ke kelompok itu lewat **Bagikan akses**.
+Sesudah kamera terdaftar, Super Admin bisa membuat **Kelola > Kelompok**: daftar kamera dari gedung mana saja (misalnya "Parkir"), lalu memberi akses lihat ke kelompok itu lewat **Bagikan akses**. Di **Beri akses**, beberapa kelompok bisa dicentang sekaligus untuk satu orang.
 
 ### 4.2 HDD di STB
 

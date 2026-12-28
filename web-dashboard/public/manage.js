@@ -2,7 +2,7 @@
 import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unauthorized } from './ui.js';
 import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
-import { shareTargets, shareRows, roleText } from './access.js';
+import { shareTargets, shareRows, roleText, grantScopes } from './access.js';
 
 const SECTIONS = {
   kelola: { title: 'Gedung & kamera', add: '+ Gedung baru' },
@@ -299,29 +299,42 @@ function drawGroups() {
 function permissionDialog() {
   const { workspaces, cameras, groups } = data;
   const targets = [
-    ...groups.map((g) => [`g:${g.id}`, `Kelompok ${g.name}`]),
+    ...(groups.length ? [['g', 'Kelompok kamera']] : []),
     ...workspaces.flatMap((w, i) => [
       [`w:${w.id}`, `${w.name} (semua kamera)`],
       ...cameras[i].map((c) => [`c:${c.id}`, `${w.name} / ${c.name}`]),
     ]),
   ];
+  const [kind, id] = (target ?? targets[0]?.[0] ?? '').split(':');
+  const first = kind === 'g' ? 'g' : `${kind}:${id}`;
   const roles = [['viewer', 'Penonton'], ...(me.is_super_admin ? [['admin', 'Admin gedung']] : [])];
   formDialog('Beri akses', [
     { name: 'email', label: 'Email akun', type: 'email', required: true, hint: 'Akunnya harus sudah dibuat di Akun user.' },
-    { name: 'target', label: 'Untuk', options: targets, value: target ?? targets[0]?.[0], required: true },
+    { name: 'target', label: 'Untuk', options: targets, value: first, required: true },
+    ...(groups.length ? [{
+      name: 'group_ids', label: 'Kelompok', type: 'checks', value: id && kind === 'g' ? [Number(id)] : [], hidden: first !== 'g',
+      sections: [['Boleh lebih dari satu', groups.map((g) => [g.id, `${g.name} (${g.camera_ids.length} kamera)`])]],
+    }] : []),
     { name: 'role', label: 'Peran', options: roles },
     { name: 'can_download', label: 'Boleh mengunduh rekaman', type: 'checkbox' },
-  ], ({ target: key, ...values }) => {
-    target = key;
-    return save('/api/permissions', 'PUT', { ...values, ...scope(key) });
-  }, { action: 'Beri akses', note: 'Untuk satu kamera atau kelompok, peran selalu penonton.' });
+  ], async ({ target: key, group_ids: picked, ...values }) => {
+    const scopes = grantScopes(key, picked);
+    if (!scopes.length) throw new Error('Centang minimal satu kelompok.');
+    // Satu kiriman per sasaran. Memberi ulang aman, jadi bila gagal di tengah cukup disimpan lagi.
+    for (const where of scopes) await api('/api/permissions', { method: 'PUT', body: { ...values, ...where } });
+    target = key === 'g' ? `g:${picked[0]}` : key;
+    say('Tersimpan');
+    await reload();
+  }, {
+    action: 'Beri akses',
+    note: 'Untuk satu kamera atau kelompok, peran selalu penonton.',
+    onInput(form, changed) {
+      if (changed !== 'target') return;
+      const checks = form.querySelector('fieldset');
+      if (checks) checks.hidden = form.elements.namedItem('target').value !== 'g';
+    },
+  });
 }
-
-const SCOPE_FIELDS = { g: 'group_id', w: 'workspace_id', c: 'camera_id' };
-const scope = (key) => {
-  const [kind, id] = key.split(':');
-  return { [SCOPE_FIELDS[kind]]: Number(id) };
-};
 
 function drawSharing() {
   const { workspaces, cameras, groups, permissions } = data;

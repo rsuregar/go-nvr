@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shareTargets, shareRows, roleText } from './public/access.js';
+import { shareTargets, shareRows, roleText, grantScopes } from './public/access.js';
 
 const workspaces = [{ id: 1, name: 'SD' }, { id: 2, name: 'TK' }];
 const cameras = [[{ id: 10, name: 'Gerbang' }, { id: 11, name: 'Lobi' }], [{ id: 20, name: 'Lobi' }]];
@@ -59,4 +59,11 @@ test('kelompok bisa dibagikan, dan yang lewat kelompok ikut terlihat di kamerany
   // Izin kelompok tidak muncul di daftar gedung.
   assert.deepEqual(shareRows('w:1', workspaces, cameras, withGroup, groups).map((r) => r.user_id), [1, 2]);
   assert.equal(roleText({ id: 4 }, withGroup, new Map()), 'Penonton');
+});
+
+test('beri akses: satu kiriman per kelompok yang dicentang', () => {
+  assert.deepEqual(grantScopes('g', [5, 6]), [{ group_id: 5 }, { group_id: 6 }]);
+  assert.deepEqual(grantScopes('g', []), []);
+  assert.deepEqual(grantScopes('w:1', [5]), [{ workspace_id: 1 }]); // centang kelompok yang tersembunyi diabaikan
+  assert.deepEqual(grantScopes('c:10'), [{ camera_id: 10 }]);
 });
