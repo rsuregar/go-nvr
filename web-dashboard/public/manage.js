@@ -3,7 +3,7 @@ import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unaut
 import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
 import { shareTargets, shareRows, roleText, grantScopes, userGroups } from './access.js';
-import { suggestGroups } from './presets.js';
+import { suggestGroups, suggestBuildings } from './presets.js';
 
 const SECTIONS = {
   kelola: { title: 'Gedung & kamera', add: '+ Gedung baru' },
@@ -134,10 +134,10 @@ function buildingFields(workspace) {
 
 const keyHint = 'Isikan ke "edge_key" di pengaturan agen STB. Kunci tidak bisa dilihat lagi.';
 
-function addBuilding() {
+function addBuilding(preset) {
   formDialog('Gedung baru', [
-    { name: 'slug', label: 'Slug', required: true, hint: 'Huruf kecil, angka, tanda hubung. Tidak bisa diubah.' },
-    ...buildingFields(),
+    { name: 'slug', label: 'Slug', value: preset?.slug, required: true, hint: 'Huruf kecil, angka, tanda hubung. Tidak bisa diubah.' },
+    ...buildingFields(preset),
   ], async (values) => {
     const created = await api('/api/workspaces', { method: 'POST', body: values });
     building = created.id; // gedung baru langsung terpilih saat halaman dimuat ulang
@@ -172,9 +172,20 @@ function nodeText(node, timeZone) {
   return parts.join(' · ');
 }
 
+function buildingPresetPanel() {
+  const presets = me.is_super_admin ? suggestBuildings(data.workspaces) : [];
+  if (!presets.length) return [];
+  const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
+  const list = element('div', 'flex flex-wrap gap-2');
+  list.append(...presets.map((p) => button(p.name, () => addBuilding(p))));
+  panel.append(element('h2', 'text-[17px] font-bold', 'Gedung siap pakai'),
+    element('p', 'text-muted', 'Pilih satu, periksa isinya, lalu simpan. Kunci STB tampil satu kali: salin sebelum ditutup.'), list);
+  return [panel];
+}
+
 function drawBuildings() {
   const { workspaces, cameras } = data;
-  if (!workspaces.length) return [element('p', 'text-muted', 'Belum ada gedung.')];
+  if (!workspaces.length) return [element('p', 'text-muted', 'Belum ada gedung.'), ...buildingPresetPanel()];
   if (!workspaces.some((w) => w.id === building)) building = workspaces[0].id;
   const i = workspaces.findIndex((w) => w.id === building);
   const workspace = workspaces[i];
@@ -212,7 +223,7 @@ function drawBuildings() {
   listHead.append(add);
   const rows = cameras[i].map((camera) => cameraRow(workspace, camera));
   list.append(listHead, rows.length ? table(['Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'sm:min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
-  return [picker, info, list];
+  return [picker, info, list, ...buildingPresetPanel()];
 }
 
 function cameraRow(workspace, camera) {

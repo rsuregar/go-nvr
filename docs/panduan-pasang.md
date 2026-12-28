@@ -164,6 +164,8 @@ Di belakang Cloudflare, CloudPanel sudah meneruskan alamat asli pengunjung, jadi
 
 ## 4. Gedung
 
+Memakai server netra? Ikuti [panduan-stb.md](panduan-stb.md), bukan bagian ini.
+
 IP WireGuard yang dipakai:
 
 | Gedung | IP |

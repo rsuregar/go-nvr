@@ -26,7 +26,7 @@ probe=$AKAR$data
 while [ ! -e "$probe" ]; do probe=$(dirname "$probe"); done
 mount=$(findmnt -n -o TARGET --target "$probe")
 fs=$(findmnt -n -o FSTYPE --target "$probe")
-[ "$mount" != / ] || die "$data ada di disk sistem. Pasang HDD dulu (docs/panduan-pasang.md)"
+[ "$mount" != / ] || die "$data ada di disk sistem. Pasang HDD dulu (panduan-stb.md bagian 5)"
 case $fs in tmpfs | ramfs | overlay) die "$data ada di memori ($fs), bukan HDD" ;; esac
 
 apt-get update -q
@@ -57,4 +57,4 @@ systemctl daemon-reload
 systemctl enable cctv-agent
 systemctl restart cctv-agent
 echo "Selesai. Lihat catatan agen: sudo journalctl -u cctv-agent -f"
-echo "Untuk live view, pasang juga WireGuard (docs/panduan-pasang.md)."
+echo "Periksa hasilnya: panduan-stb.md bagian 7. Server yang memakai WireGuard: panduan-pasang.md."

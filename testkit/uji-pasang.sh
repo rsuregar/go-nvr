@@ -69,7 +69,7 @@ for key in $(sed -n 's/^\([A-Z_]*\)=.*/\1/p' "$env"); do
 done
 has "$work/vps/etc/cctv/mediamtx.env" 'MTX_WEBRTCADDITIONALHOSTS=cctv.contoh.sch.id'
 has "$work/vps/etc/systemd/system/caddy.service.d/cctv.conf" 'CCTV_SITE=cctv.contoh.sch.id'
-has "$work/sql" 'CREATE TABLE workspaces'
+has "$work/sql" 'CREATE TABLE IF NOT EXISTS workspaces'
 has "$work/sql" 'IDENTIFIED VIA unix_socket'
 says "token.json" # server belum dinyalakan: izin Drive belum ada
 ! grep -q 'restart.*cctv-server' "$work/catatan" || fail "server dinyalakan tanpa token.json"

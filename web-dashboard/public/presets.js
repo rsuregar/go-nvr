@@ -22,3 +22,13 @@ export function suggestGroups(workspaces, cameras, groups) {
       .map((c) => c.id),
   }));
 }
+
+// Gedung sekolah ini. Slug tidak bisa diubah sesudah dibuat, jadi disiapkan juga.
+const BUILDINGS = [['smp-sma', 'SMP-SMA'], ['sd', 'SD'], ['sd-yayasan', 'SD-Yayasan'], ['tk', 'TK']];
+
+export function suggestBuildings(workspaces) {
+  const slugs = new Set(workspaces.map((w) => w.slug));
+  const names = new Set(workspaces.map((w) => w.name.trim().toLowerCase()));
+  return BUILDINGS.filter(([slug, name]) => !slugs.has(slug) && !names.has(name.toLowerCase()))
+    .map(([slug, name]) => ({ slug, name }));
+}

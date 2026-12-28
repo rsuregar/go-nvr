@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestGroups } from './public/presets.js';
+import { suggestGroups, suggestBuildings } from './public/presets.js';
 
 const workspaces = [{ id: 1, name: 'SD' }, { id: 2, name: 'TK' }];
 const cameras = [
@@ -25,4 +25,18 @@ test('nama yang sudah dipakai tidak ditawarkan lagi', () => {
   const names = suggestGroups(workspaces, cameras, [{ name: 'parkir ' }]).map((g) => g.name);
   assert.ok(!names.includes('Parkir'));
   assert.equal(names.length, 6);
+});
+
+test('empat gedung sekolah ditawarkan dengan nama dan slug siap isi', () => {
+  assert.deepEqual(suggestBuildings([]), [
+    { slug: 'smp-sma', name: 'SMP-SMA' },
+    { slug: 'sd', name: 'SD' },
+    { slug: 'sd-yayasan', name: 'SD-Yayasan' },
+    { slug: 'tk', name: 'TK' },
+  ]);
+});
+
+test('gedung yang slug atau namanya sudah ada tidak ditawarkan lagi', () => {
+  const got = suggestBuildings([{ slug: 'sd', name: 'Gedung Dasar' }, { slug: 'gedung-tk', name: 'tk ' }]);
+  assert.deepEqual(got.map((b) => b.slug), ['smp-sma', 'sd-yayasan']);
 });
