@@ -207,4 +207,15 @@ class RulesTest {
         assertEquals("kemarin 23.59", whenText(Instant.parse("2026-12-26T16:59:00Z"), now, zone))
         assertEquals("3 Des 07.00", whenText(Instant.parse("2026-12-03T00:00:00Z"), now, zone))
     }
+
+    @Test fun shortTextsForDaysAndDeadCameras() {
+        assertEquals("Min, 29 Nov", pickedDayLabel(LocalDate.of(2026, 11, 29)))
+        val zone = ZoneId.of("Asia/Jakarta")
+        val now = Instant.parse("2026-12-27T05:00:00Z")
+        assertEquals("Rekaman terakhir: hari ini 11.02", lastRecordingText("2026-12-27T04:02:00Z", now, zone))
+        assertEquals("Belum ada rekaman", lastRecordingText(null, now, zone))
+        assertEquals("sejak 11.02", sinceText("2026-12-27T04:02:00Z", now, zone))
+        assertEquals("sejak kemarin 23.59", sinceText("2026-12-26T16:59:00Z", now, zone))
+        assertEquals("belum pernah merekam", sinceText(null, now, zone))
+    }
 }

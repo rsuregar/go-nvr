@@ -44,6 +44,12 @@ import id.gonvr.cctv.core.Site
 import id.gonvr.cctv.core.inScope
 import id.gonvr.cctv.core.gridShape
 import id.gonvr.cctv.core.scopes
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import id.gonvr.cctv.core.CameraOffTile
+import id.gonvr.cctv.core.sinceText
+import id.gonvr.cctv.core.zoneOf
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 /** Banyak kamera live dalam satu layar; geser untuk halaman berikutnya. */
@@ -99,8 +105,14 @@ private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, grouped: B
                                     continue
                                 }
                                 Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
-                                    if (showing) LivePlayer(api, site, muted = true, Modifier.fillMaxSize())
-                                    Text(
+                                    var playing by remember(site.camera.id) { mutableStateOf(false) }
+                                    if (showing) LivePlayer(api, site, muted = true, Modifier.fillMaxSize()) { playing = it }
+                                    val dead = !site.camera.recording && !playing
+                                    if (dead) {
+                                        val since = sinceText(site.camera.lastRecordingAt, Instant.now(), zoneOf(site.workspace.timezone))
+                                        CameraOffTile(if (grouped) site.title else site.camera.name, "$since · ketuk")
+                                    }
+                                    if (!dead) Text(
                                         if (grouped) site.title else site.camera.name,
                                         Modifier.padding(3.dp).background(Color(0xB80A0C0F), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
                                         fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

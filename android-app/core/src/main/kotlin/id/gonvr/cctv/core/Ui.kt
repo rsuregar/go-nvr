@@ -6,6 +6,17 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -113,24 +124,57 @@ fun CameraImage(api: Api, camera: Long, modifier: Modifier = Modifier) {
     }
 }
 
-/** Garis waktu satu hari: bagian terisi adalah rekaman. */
+/** Garis waktu satu hari: biru direkam, merah terputus, garis putih posisi putar, dengan label jam. */
 @Composable
-fun Timeline(list: List<Recording>, from: Instant, to: Instant, at: Instant?, modifier: Modifier = Modifier, onPick: (Instant) -> Unit) {
+fun Timeline(
+    list: List<Recording>,
+    from: Instant,
+    to: Instant,
+    at: Instant?,
+    modifier: Modifier = Modifier,
+    holes: List<Gap> = emptyList(),
+    labelStep: Int = 3,
+    bubble: String? = null, // jam di atas garis posisi, untuk TV yang dibaca dari jauh
+    onPick: (Instant) -> Unit,
+) {
     val whole = (to.toEpochMilli() - from.toEpochMilli()).toFloat()
     fun fraction(time: Instant) = ((time.toEpochMilli() - from.toEpochMilli()) / whole).coerceIn(0f, 1f)
-    Canvas(
-        modifier.fillMaxWidth().height(40.dp).background(Cctv.Panel).testTag("timeline")
-            .pointerInput(from, list) {
-                detectTapGestures { onPick(from.plusMillis((it.x / size.width * whole).toLong())) }
-            },
-    ) {
-        for (r in list) {
-            val start = Instant.parse(r.startedAt)
-            val x = fraction(start) * size.width
-            val width = (fraction(start.plusMillis(r.durationMs)) * size.width - x).coerceAtLeast(2f)
-            drawRect(Cctv.Accent, Offset(x, size.height * 0.25f), Size(width, size.height * 0.5f))
+    Column(modifier) {
+        if (bubble != null) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 3.dp)) {
+                val width = 76.dp
+                BasicText(
+                    bubble,
+                    Modifier.offset(x = (maxWidth * fraction(at ?: from) - width / 2).coerceIn(0.dp, maxWidth - width)).width(width)
+                        .background(Color.White, RoundedCornerShape(6.dp)).padding(vertical = 2.dp),
+                    TextStyle(Cctv.Background, 12.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
+                )
+            }
         }
-        if (at != null) drawRect(Cctv.Rec, Offset(fraction(at) * size.width - 1f, 0f), Size(3f, size.height))
+        Canvas(
+            Modifier.fillMaxWidth().height(40.dp).background(Cctv.Panel).testTag("timeline")
+                .pointerInput(from, list) {
+                    detectTapGestures { onPick(from.plusMillis((it.x / size.width * whole).toLong())) }
+                },
+        ) {
+            fun bar(start: Instant, end: Instant, color: Color) {
+                val x = fraction(start) * size.width
+                val width = (fraction(end) * size.width - x).coerceAtLeast(2f)
+                drawRect(color, Offset(x, size.height * 0.25f), Size(width, size.height * 0.5f))
+            }
+            for (hole in holes) bar(hole.start, hole.end, Gone)
+            for (r in list) {
+                val start = Instant.parse(r.startedAt)
+                bar(start, start.plusMillis(r.durationMs), Cctv.Accent)
+            }
+            if (at != null) drawRect(Color.White, Offset(fraction(at) * size.width - 1.5.dp.toPx(), 0f), Size(3.dp.toPx(), size.height))
+        }
+        val style = TextStyle(color = Cctv.Dim, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Row(Modifier.fillMaxWidth().padding(top = 3.dp)) {
+            // Tiap label memakai lebar rentangnya, jadi mulai tepat di jamnya; "24" menempel di ujung kanan.
+            for (hour in 0 until 24 step labelStep) BasicText("%02d".format(hour), Modifier.weight(1f), style)
+            if (labelStep > 1) BasicText("24", style = style)
+        }
     }
 }
 

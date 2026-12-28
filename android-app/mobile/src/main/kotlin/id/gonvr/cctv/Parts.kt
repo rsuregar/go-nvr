@@ -68,15 +68,17 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, subtitle: String? = null,
 }
 
 @Composable
-fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun Pill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     val shape = RoundedCornerShape(22.dp)
-    Box(
+    Row(
         modifier.heightIn(min = 44.dp).clip(shape).background(if (selected) Cctv.Accent else Cctv.Panel)
             .border(1.dp, if (selected) Cctv.Accent else Cctv.Line, shape)
-            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
+            .selectable(selected, role = Role.Tab, onClick = onClick).padding(horizontal = 11.dp),
+        Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        Alignment.CenterVertically,
     ) {
-        Text(text, color = if (selected) Color.White else Cctv.Soft, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        if (icon != null) Icon(icon, contentDescription = null, tint = if (selected) Color.White else Cctv.Soft, modifier = Modifier.size(16.dp))
+        Text(text, color = if (selected) Color.White else Cctv.Soft, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 

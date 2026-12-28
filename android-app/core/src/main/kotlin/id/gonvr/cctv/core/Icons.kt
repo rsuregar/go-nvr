@@ -26,6 +26,8 @@ private fun icon(vararg paths: String, filled: Boolean = false): ImageVector {
 
 object Icons {
     val Camera = icon("M4 8h11v9H4z", "M15 11l5-3v9l-5-3z")
+    val CameraOff = icon("M3 7h11v10H3z", "M14 11l7-4v10l-7-4", "M3 3l18 18")
+    val Calendar = icon("M4 6h16v15H4z", "M4 10h16", "M8 3v5", "M16 3v5")
     val Records = icon("M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z", "M12 8v4l3 2")
     val Account = icon("M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M5 20c1-4 4-6 7-6s6 2 7 6")
     val Multi = icon("M4 4h7v7H4z", "M13 4h7v7h-7z", "M4 13h7v7H4z", "M13 13h7v7h-7z")

@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -98,6 +99,13 @@ class PasangTest {
         remote(KeyEvent.KEYCODE_BACK)
         await("camera-gerbang")
 
+        // Kamera gedung-2 tidak punya STB di sini: di kotak besar dijelaskan apa yang dicek.
+        app.onNodeWithText("gedung-2").performSemanticsAction(SemanticsActions.OnClick)
+        await("camera-off")
+        shot("tv-2-mati")
+        app.onNodeWithText("Semua").performSemanticsAction(SemanticsActions.OnClick)
+        await("camera-gerbang")
+
         // Tombol Menu: ke multikamera.
         remote(KeyEvent.KEYCODE_MENU)
         await("grid-bar")
@@ -122,5 +130,15 @@ class PasangTest {
             }
         }
         shot("tv-6-rekaman")
+
+        press("pick-date")
+        app.waitUntil(30_000) {
+            app.onAllNodes(hasContentDescription(", ada rekaman", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("tv-7-kalender")
+        // Kembali pada remote menutup kalender, bukan halaman rekamannya.
+        remote(KeyEvent.KEYCODE_BACK)
+        await("rec-video")
+        app.onNode(hasContentDescription(", ada rekaman", substring = true)).assertDoesNotExist()
     }
 }

@@ -53,6 +53,16 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.mutableLongStateOf
+import id.gonvr.cctv.core.CameraOff
+import id.gonvr.cctv.core.CameraOffTile
+import id.gonvr.cctv.core.Line
+import id.gonvr.cctv.core.cameraHelp
+import id.gonvr.cctv.core.lastRecordingText
+import id.gonvr.cctv.core.sinceText
+import id.gonvr.cctv.core.zoneOf
+import java.time.Instant
 import id.gonvr.cctv.core.Cctv
 import id.gonvr.cctv.core.CctvViewModel
 import id.gonvr.cctv.core.GRID_SIZES
@@ -77,6 +87,8 @@ private val NOW = DateTimeFormatter.ofPattern("EEE, d MMM yyyy · HH.mm", Locale
 @Composable
 fun Home(vm: CctvViewModel) {
     var recordings by rememberSaveable { mutableStateOf(false) }
+    var recordingsCamera by remember { mutableLongStateOf(0L) } // diisi saat dibuka dari kamera mati
+    var recordingsAt by remember { mutableStateOf<Instant?>(null) }
     var account by rememberSaveable { mutableStateOf(false) }
     var size by rememberSaveable { mutableIntStateOf(MAIN) }
     var multiSize by rememberSaveable { mutableIntStateOf(4) }
@@ -104,7 +116,7 @@ fun Home(vm: CctvViewModel) {
     }
     if (recordings) {
         BackHandler { recordings = false }
-        Rekaman(vm)
+        Rekaman(vm, recordingsCamera, recordingsAt)
         return
     }
 
@@ -144,7 +156,7 @@ fun Home(vm: CctvViewModel) {
         ) {
             NetraTile(34.dp, Modifier.padding(bottom = 6.dp))
             Rail(Icons.Camera, "Pantau", size == MAIN && !account) { account = false; show(MAIN) }
-            Rail(Icons.Records, "Rekaman", false, Modifier.testTag("recordings")) { recordings = true }
+            Rail(Icons.Records, "Rekaman", false, Modifier.testTag("recordings")) { recordingsCamera = 0L; recordingsAt = null; recordings = true }
             Rail(Icons.Multi, "Multikamera", size != MAIN && !account, Modifier.testTag("multi")) { account = false; show(multiSize) }
             Spacer(Modifier.weight(1f))
             Rail(Icons.Account, "Akun", account, Modifier.testTag("account")) { account = !account }
@@ -197,7 +209,17 @@ fun Home(vm: CctvViewModel) {
                                     .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
                                     .onFocusChanged { if (it.hasFocus) focused = site }
                                     .then(edge(left, right)),
-                            ) { full = site }
+                            ) { dead ->
+                                val last = site.camera.lastRecordingAt
+                                if (dead && last != null) {
+                                    recordingsCamera = site.camera.id
+                                    // Semenit sebelum ujungnya, supaya kejadian terakhir masih terlihat.
+                                    recordingsAt = Instant.parse(last).minusSeconds(60)
+                                    recordings = true
+                                } else {
+                                    full = site
+                                }
+                            }
                         }
 
                         if (size == MAIN) {
@@ -305,9 +327,11 @@ private fun Aside(sites: List<Site>) {
 }
 
 @Composable
-private fun Tile(vm: CctvViewModel, site: Site, name: String, header: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Tile(vm: CctvViewModel, site: Site, name: String, header: Boolean, modifier: Modifier, onClick: (dead: Boolean) -> Unit) {
     val api = vm.api ?: return
-    TvSurface(onClick, modifier, color = if (header) Cctv.Panel else Color.Black, shape = RoundedCornerShape(10.dp)) {
+    var playing by remember(site.camera.id) { mutableStateOf(false) }
+    val dead = !site.camera.recording && !playing
+    TvSurface({ onClick(dead) }, modifier, color = if (header) Cctv.Panel else Color.Black, shape = RoundedCornerShape(10.dp)) {
         Column(Modifier.fillMaxSize()) {
             if (header) {
                 Row(Modifier.height(20.dp).padding(horizontal = 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
@@ -316,10 +340,38 @@ private fun Tile(vm: CctvViewModel, site: Site, name: String, header: Boolean, m
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-                LivePlayer(api, site, muted = true, Modifier.fillMaxSize())
-                if (!header) Label(site, Modifier.align(Alignment.BottomStart).padding(7.dp))
+                LivePlayer(api, site, muted = true, Modifier.fillMaxSize()) { playing = it }
+                if (dead) {
+                    Off(site, name)
+                } else if (!header) {
+                    Label(site, Modifier.align(Alignment.BottomStart).padding(7.dp))
+                }
             }
         }
+    }
+}
+
+/** Kamera tidak merekam: di kotak besar dijelaskan, di kotak kecil cukup sejak kapan. */
+@Composable
+private fun Off(site: Site, name: String) {
+    val zone = zoneOf(site.workspace.timezone)
+    val now = Instant.now()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxHeight < 260.dp || maxWidth < 360.dp) {
+            CameraOffTile(name, sinceText(site.camera.lastRecordingAt, now, zone))
+            return@BoxWithConstraints
+        }
+        val help = cameraHelp(site, now)
+        val last = site.camera.lastRecordingAt
+        CameraOff(
+            listOfNotNull(
+                Line(help.title, 24, Cctv.Text, bold = true),
+                Line("${site.title} · ${lastRecordingText(last, now, zone)}", 15, Cctv.Soft),
+                Line("${help.cause} ${help.steps.first()}", 15, Cctv.Text),
+                Line(if (last == null) "Dicoba lagi otomatis" else "OK: lihat rekaman terakhir · dicoba lagi otomatis", 12),
+            ),
+            icon = 60.dp,
+        )
     }
 }
 

@@ -47,6 +47,17 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.text.style.TextAlign
+import id.gonvr.cctv.core.CameraOff
+import id.gonvr.cctv.core.Line
+import id.gonvr.cctv.core.cameraHelp
+import id.gonvr.cctv.core.lastRecordingText
 import id.gonvr.cctv.core.Cctv
 import id.gonvr.cctv.core.CctvViewModel
 import id.gonvr.cctv.core.IdleGate
@@ -79,8 +90,17 @@ fun CameraScreen(
     IdleGate(vm.idleMinutes, Modifier.fillMaxSize(), stopped = { Stopped(vm.idleMinutes, it) }) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(site.camera.name, onBack, subtitle = site.workspace.name)
-            LiveBox(vm, site, scope, onCamera, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                IconTap(Icons.FullScreen, "Layar penuh", onFull, Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag("full"), Scrim)
+            var playing by remember(site.camera.id) { mutableStateOf(false) }
+            var paused by rememberSaveable(site.camera.id) { mutableStateOf(false) }
+            var retries by remember(site.camera.id) { mutableIntStateOf(0) }
+            // Dijeda bukan mati: tanpa ini pemutar akan dinyalakan lagi sendiri.
+            val dead = !site.camera.recording && !playing && !paused
+            LiveBox(vm, site, scope, onCamera, Modifier.fillMaxWidth().aspectRatio(16f / 9f), paused, { paused = it }, dead, retries, { playing = it }) {
+                if (!dead) IconTap(Icons.FullScreen, "Layar penuh", onFull, Modifier.align(Alignment.BottomEnd).padding(8.dp).testTag("full"), Scrim)
+            }
+            if (dead) {
+                Checks(site, retries > 0, onRecordings, onRetry = { retries++ }, Modifier.weight(1f))
+                return@Column
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly) {
                 Action("Multi layar", Icons.Multi, onMulti)
@@ -101,24 +121,73 @@ private fun LiveBox(
     scope: String,
     onCamera: (Site) -> Unit,
     modifier: Modifier,
+    paused: Boolean,
+    onPause: (Boolean) -> Unit,
+    dead: Boolean,
+    retries: Int,
+    onPlaying: (Boolean) -> Unit,
     extra: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val api = vm.api ?: return
-    var paused by rememberSaveable(site.camera.id) { mutableStateOf(false) }
     var muted by rememberSaveable { mutableStateOf(false) }
     Box(modifier.background(Color.Black).swipeCamera(vm, site, scope, onCamera)) {
         // Dijeda berarti pemutar dibuang: STB berhenti menyiarkan.
         if (paused) {
             Empty("Dijeda")
         } else {
-            LivePlayer(api, site, muted, Modifier.fillMaxSize())
-            LiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
+            key(retries) { LivePlayer(api, site, muted, Modifier.fillMaxSize(), onPlaying) }
         }
-        Row(Modifier.align(Alignment.BottomStart).padding(8.dp), Arrangement.spacedBy(8.dp)) {
-            IconTap(if (paused) Icons.Play else Icons.Pause, if (paused) "Lanjutkan" else "Jeda", { paused = !paused }, background = Scrim)
-            IconTap(if (muted) Icons.SoundOff else Icons.SoundOn, if (muted) "Nyalakan suara" else "Matikan suara", { muted = !muted }, background = Scrim)
+        if (dead) {
+            CameraOff(
+                listOf(
+                    Line("Kamera tidak merekam", 18, Cctv.Text, bold = true),
+                    Line(lastRecordingText(site.camera.lastRecordingAt, Instant.now(), zoneOf(site.workspace.timezone))),
+                ),
+            )
+        } else {
+            if (!paused) LiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
+            Row(Modifier.align(Alignment.BottomStart).padding(8.dp), Arrangement.spacedBy(8.dp)) {
+                IconTap(if (paused) Icons.Play else Icons.Pause, if (paused) "Lanjutkan" else "Jeda", { onPause(!paused) }, background = Scrim)
+                IconTap(if (muted) Icons.SoundOff else Icons.SoundOn, if (muted) "Nyalakan suara" else "Matikan suara", { muted = !muted }, background = Scrim)
+            }
         }
         extra()
+    }
+}
+
+/** Saat kamera tidak merekam: apa yang perlu dicek, sesuai siapa yang melihat. */
+@Composable
+private fun Checks(site: Site, tried: Boolean, onRecordings: (Instant?) -> Unit, onRetry: () -> Unit, modifier: Modifier) {
+    val help = cameraHelp(site, Instant.now())
+    Column(modifier.verticalScroll(rememberScrollState()).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().background(Cctv.Panel, RoundedCornerShape(16.dp)).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+            Text("Yang perlu dicek", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(if (help.title == "Kamera tidak merekam") help.cause else "${help.title}. ${help.cause}", color = Cctv.Soft)
+            help.steps.forEachIndexed { i, step ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(24.dp).background(Cctv.Raised, CircleShape), Alignment.Center) {
+                        Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(step, Modifier.weight(1f).padding(top = 2.dp))
+                }
+            }
+        }
+        val last = site.camera.lastRecordingAt
+        if (last != null) {
+            // Semenit sebelum ujungnya, supaya kejadian terakhir masih terlihat.
+            Button(
+                onClick = { onRecordings(Instant.parse(last).minusSeconds(60)) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) { Text("Lihat rekaman terakhir") }
+        }
+        OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = RoundedCornerShape(14.dp)) {
+            Text("Coba sambung lagi", color = Cctv.Text)
+        }
+        Text(
+            if (tried) "Belum tersambung. Dicoba lagi otomatis." else "Dicoba lagi otomatis.",
+            Modifier.fillMaxWidth(), color = Cctv.Dim, fontSize = 12.sp, textAlign = TextAlign.Center,
+        )
     }
 }
 

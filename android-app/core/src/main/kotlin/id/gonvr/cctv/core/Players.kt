@@ -14,6 +14,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,19 +65,23 @@ private enum class Phase(val tag: String, val text: String) {
  * beberapa detik. Di latar belakang pemutar dibuang, jadi STB ikut berhenti menyiarkan.
  */
 @Composable
-fun LivePlayer(api: Api, site: Site, muted: Boolean, modifier: Modifier = Modifier) {
+fun LivePlayer(api: Api, site: Site, muted: Boolean, modifier: Modifier = Modifier, onPlaying: (Boolean) -> Unit = {}) {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val sources = remember(api, site.workspace.slug, site.camera.code) { liveSources(api, site) }
     Box(modifier.background(Color.Black)) {
-        if (state.isAtLeast(Lifecycle.State.STARTED)) Live(api, sources, muted)
+        if (state.isAtLeast(Lifecycle.State.STARTED)) Live(api, sources, muted, onPlaying)
     }
 }
 
 @Composable
-private fun Live(api: Api, sources: List<LiveSource>, muted: Boolean) {
+private fun Live(api: Api, sources: List<LiveSource>, muted: Boolean, onPlaying: (Boolean) -> Unit) {
     var index by remember(sources) { mutableIntStateOf(0) }
     var round by remember(sources) { mutableIntStateOf(0) } // tiap percobaan memakai pemutar baru
     var phase by remember(sources) { mutableStateOf(Phase.Loading) }
+
+    val report by rememberUpdatedState(onPlaying)
+    LaunchedEffect(phase) { report(phase == Phase.Playing) }
+    DisposableEffect(Unit) { onDispose { report(false) } }
 
     Box(Modifier.fillMaxSize().testTag(phase.tag), contentAlignment = Alignment.Center) {
         key(sources, round) {

@@ -32,6 +32,18 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.MediaItem
 import androidx.tv.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import id.gonvr.cctv.core.MonthCalendar
+import id.gonvr.cctv.core.RecordingDays
+import id.gonvr.cctv.core.gapText
+import id.gonvr.cctv.core.gaps
+import id.gonvr.cctv.core.horizon
+import id.gonvr.cctv.core.pickedDayLabel
+import java.time.YearMonth
 import id.gonvr.cctv.core.Cctv
 import id.gonvr.cctv.core.CctvViewModel
 import id.gonvr.cctv.core.Recording
@@ -48,17 +60,19 @@ import kotlinx.coroutines.delay
 
 /** Rekaman dikendalikan dengan tombol remote; TV tidak bisa mengunduh. */
 @Composable
-fun Rekaman(vm: CctvViewModel) {
+fun Rekaman(vm: CctvViewModel, start: Long = 0L, startAt: Instant? = null) {
     val api = vm.api ?: return
-    var camera by rememberSaveable { mutableIntStateOf(0) }
+    var camera by rememberSaveable { mutableIntStateOf(vm.sites.indexOfFirst { it.camera.id == start }.coerceAtLeast(0)) }
     val site = vm.sites.getOrNull(camera)
     if (site == null) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Belum ada kamera.", color = Cctv.Dim) }
         return
     }
     val zone = zoneOf(site.workspace.timezone)
-    var back by rememberSaveable { mutableIntStateOf(0) }
-    val date = LocalDate.now(zone).minusDays(back.toLong())
+    val today = LocalDate.now(zone)
+    var day by rememberSaveable { mutableStateOf((startAt?.atZone(zone)?.toLocalDate() ?: today).toString()) }
+    val date = LocalDate.parse(day)
+    var picking by remember { mutableStateOf(false) }
     val (from, to) = dayRange(date, zone)
     var list by remember { mutableStateOf<List<Recording>?>(null) }
     var at by remember { mutableStateOf<Instant?>(null) }
@@ -78,6 +92,9 @@ fun Rekaman(vm: CctvViewModel) {
         player.setMediaItems(found.map { MediaItem.fromUri(api.streamUrl(it.id)) })
         player.prepare()
         player.playWhenReady = found.isNotEmpty()
+        // Dibuka dari kamera mati: ke saat terakhirnya.
+        startAt?.takeIf { site.camera.id == start && it >= from && it < to }
+            ?.let { time -> seek(found, time)?.let { (i, offset) -> player.seekTo(i, offset) } }
     }
     LaunchedEffect(speed) { player.setPlaybackSpeed(speed) }
     LaunchedEffect(player) {
@@ -107,12 +124,15 @@ fun Rekaman(vm: CctvViewModel) {
             }
             TvButton("‹ Kamera", { camera = (camera + vm.sites.size - 1) % vm.sites.size })
             TvButton("Kamera ›", { camera = (camera + 1) % vm.sites.size })
-            TvButton("‹ Hari", { back++ })
-            Text(dayLabel(date, LocalDate.now(zone)), Modifier.padding(horizontal = 6.dp), fontSize = 14.sp)
-            TvButton("Hari ›", { back-- }, enabled = back > 0)
+            TvButton("‹ Hari", { day = date.minusDays(1).toString() })
+            val recent = date == today || date == today.minusDays(1)
+            TvButton("${if (recent) dayLabel(date, today) else pickedDayLabel(date)} ▾", { picking = true }, Modifier.testTag("pick-date"))
+            TvButton("Hari ›", { day = date.plusDays(1).toString() }, enabled = date < today)
         }
         VideoSurface(player, controls = false, Modifier.weight(1f).fillMaxWidth().testTag("rec-video"))
-        Timeline(list ?: emptyList(), from, to, at, onPick = ::go)
+        val holes = remember(list) { gaps(list.orEmpty(), from, horizon(list.orEmpty(), from, to, Instant.now())) }
+        Timeline(list.orEmpty(), from, to, at, holes = holes, labelStep = 1, bubble = at?.let { clock(it, zone) } ?: "--:--:--", onPick = ::go)
+        if (holes.isNotEmpty()) Text(gapText(holes, zone, to), color = Cctv.Bad, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             TvButton("-10 mnt", { jump(-10) })
             TvButton("-1 mnt", { jump(-1) })
@@ -125,6 +145,30 @@ fun Rekaman(vm: CctvViewModel) {
                 list == null -> Text("Memuat...", color = Cctv.Dim)
                 list!!.isEmpty() -> Text("Tidak ada rekaman pada tanggal ini.", color = Cctv.Dim)
             }
+        }
+    }
+
+    if (picking) {
+        var month by remember { mutableStateOf(YearMonth.from(date)) }
+        var marks by remember(site.camera.id) { mutableStateOf<RecordingDays?>(null) }
+        LaunchedEffect(site.camera.id) { marks = vm.call { it.recordingDays(site.camera.id) } }
+        val focus = remember { FocusRequester() }
+        // Kembali pada remote menutup dialog.
+        Dialog(onDismissRequest = { picking = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Column(
+                Modifier.width(400.dp).background(Cctv.Panel, RoundedCornerShape(20.dp)).padding(20.dp),
+                Arrangement.spacedBy(8.dp),
+            ) {
+                MonthCalendar(
+                    month, date, marks?.days?.map(LocalDate::parse)?.toSet(), today, marks?.retentionDays ?: 0,
+                    onMonth = { month = it },
+                    onPick = { day = it.toString(); picking = false },
+                    cell = 34.dp,
+                    focus = focus,
+                )
+                Text("Kembali: tutup", color = Cctv.Dim, fontSize = 12.sp)
+            }
+            LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
         }
     }
 }

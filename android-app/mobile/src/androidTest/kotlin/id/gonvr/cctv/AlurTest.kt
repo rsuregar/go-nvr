@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,11 +58,16 @@ class AlurTest {
     /** Video WebRTC tidak boleh terpotong: bidang gambarnya sebentuk dengan videonya, juga di kotak jangkung. */
     private fun assertWholePicture(cameras: Int) {
         var shapes = emptyList<Float>()
-        app.activityRule.scenario.onActivity { activity ->
-            shapes = renderers(activity.window.decorView).filter { it.height > 0 }.map { it.width.toFloat() / it.height }
-        }
-        // Kamera palsu 640x360 (16:9).
-        assertTrue("bentuk bidang video: $shapes", shapes.count { abs(it - 16f / 9f) < 0.05f } >= cameras)
+        // Ditunggu: kamera H.265 bisa tersambung belakangan dari kamera lain di kisi yang sama.
+        runCatching {
+            app.waitUntil(90_000) {
+                app.activityRule.scenario.onActivity { activity ->
+                    shapes = renderers(activity.window.decorView).filter { it.height > 0 }.map { it.width.toFloat() / it.height }
+                }
+                // Kamera palsu 640x360 (16:9).
+                shapes.count { abs(it - 16f / 9f) < 0.05f } >= cameras
+            }
+        }.onFailure { throw AssertionError("bentuk bidang video: $shapes", it) }
     }
 
     @Test fun masukLiveRekaman() {
@@ -96,6 +103,14 @@ class AlurTest {
         await(hasTestTag("camera-lobi"))
         app.onNodeWithTag("camera-gerbang").assertDoesNotExist()
         shot("2-kelompok")
+
+        // Kamera gedung-2 tidak punya STB di sini: halaman kameranya menjelaskan apa yang dicek.
+        app.onNodeWithTag("camera-lobi").performClick()
+        await(hasTestTag("camera-off"))
+        await(hasText("Yang perlu dicek"))
+        shot("2-kamera-mati")
+        app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        await(hasTestTag("camera-lobi"))
         app.onNodeWithText("Semua").performClick()
         await(hasTestTag("camera-gerbang"))
 
@@ -108,7 +123,7 @@ class AlurTest {
         await(hasTestTag("nav-rekaman"))
 
         app.onNodeWithTag("nav-rekaman").performClick()
-        await(hasTestTag("segment-0"), 120)
+        await(hasTestTag("hour-0"), 120)
         await(
             SemanticsMatcher("jam putar tampil") { node ->
                 node.config.getOrElseNullable(SemanticsProperties.TestTag) { null } == "rec-clock" &&
@@ -116,6 +131,14 @@ class AlurTest {
             },
         )
         shot("5-rekaman")
+
+        // Kalender: hari ini bertanda ada rekaman, dan memilihnya menutup kalender.
+        app.onNodeWithTag("pick-date").performClick()
+        val recorded = hasContentDescription(", ada rekaman", substring = true)
+        await(recorded)
+        shot("5-kalender")
+        app.onNode(recorded).performClick()
+        await(hasTestTag("hour-0"), 120)
 
         app.onNodeWithTag("nav-akun").performClick()
         shot("6-akun")

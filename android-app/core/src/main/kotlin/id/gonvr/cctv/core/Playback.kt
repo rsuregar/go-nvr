@@ -141,3 +141,15 @@ fun cameraHelp(site: Site, now: Instant): Help {
         else -> Help("Kamera tidak merekam", "STB gedung hidup. Masalahnya di kamera ini.", camera)
     }
 }
+
+private val PICKED = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.forLanguageTag("id-ID"))
+
+/** Label tombol tanggal saat hari lain dipilih: "Min, 29 Nov". */
+fun pickedDayLabel(date: LocalDate): String = PICKED.format(date)
+
+fun lastRecordingText(last: String?, now: Instant, zone: ZoneId): String =
+    if (last == null) "Belum ada rekaman" else "Rekaman terakhir: ${whenText(Instant.parse(last), now, zone)}"
+
+/** Untuk kotak kecil: "sejak 11.02", dengan harinya bila bukan hari ini. */
+fun sinceText(last: String?, now: Instant, zone: ZoneId): String =
+    if (last == null) "belum pernah merekam" else "sejak ${whenText(Instant.parse(last), now, zone).removePrefix("hari ini ")}"
