@@ -3,6 +3,7 @@ import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unaut
 import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
 import { shareTargets, shareRows, roleText, grantScopes, userGroups } from './access.js';
+import { suggestGroups } from './presets.js';
 
 const SECTIONS = {
   kelola: { title: 'Gedung & kamera', add: '+ Gedung baru' },
@@ -266,21 +267,36 @@ function cameraDialog(workspace, camera) {
 
 function groupDialog(group) {
   const { workspaces, cameras } = data;
-  formDialog(group ? 'Ubah kelompok' : 'Kelompok baru', [
+  const edit = group?.id; // contoh siap pakai belum punya id: tetap dibuat baru
+  formDialog(edit ? 'Ubah kelompok' : 'Kelompok baru', [
     { name: 'name', label: 'Nama kelompok', value: group?.name, required: true, hint: 'Contoh: Parkir, atau Lantai 1 gedung SD.' },
     {
       name: 'camera_ids', label: 'Kamera', type: 'checks', value: group?.camera_ids,
       sections: workspaces.map((w, i) => [w.name, cameras[i].map((c) => [c.id, c.name])]),
     },
-  ], (values) => (group ? save(`/api/groups/${group.id}`, 'PATCH', values) : save('/api/groups', 'POST', values)),
-  { action: group ? 'Simpan' : 'Buat kelompok', note: 'Yang punya akses ke kelompok ini melihat semua kamera yang dicentang.' });
+  ], (values) => (edit ? save(`/api/groups/${edit}`, 'PATCH', values) : save('/api/groups', 'POST', values)),
+  { action: edit ? 'Simpan' : 'Buat kelompok', note: 'Yang punya akses ke kelompok ini melihat semua kamera yang dicentang.' });
+}
+
+function presetPanel() {
+  const { workspaces, cameras, groups } = data;
+  const presets = suggestGroups(workspaces, cameras, groups);
+  if (!presets.length) return [];
+  const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
+  const list = element('div', 'flex flex-wrap gap-2');
+  list.append(...presets.map((p) =>
+    button(p.camera_ids.length ? `${p.name} · ${p.camera_ids.length} kamera` : p.name, () => groupDialog(p))));
+  panel.append(element('h2', 'text-[17px] font-bold', 'Kelompok siap pakai'),
+    element('p', 'text-muted', 'Pilih satu. Kamera yang namanya cocok sudah dicentang, tinggal periksa lalu simpan. Contoh nama kamera: parkir-motor, gerbang-depan, kelas-7a.'),
+    list);
+  return [panel];
 }
 
 function drawGroups() {
   const { workspaces, cameras, groups } = data;
-  if (!groups.length) return [element('p', 'text-muted', 'Belum ada kelompok. Kelompok adalah daftar kamera dari gedung mana saja, untuk disaring dan dibagikan sekaligus.')];
+  if (!groups.length) return [element('p', 'text-muted', 'Belum ada kelompok. Kelompok adalah daftar kamera dari gedung mana saja, untuk disaring dan dibagikan sekaligus.'), ...presetPanel()];
   const names = new Map(workspaces.flatMap((w, i) => cameras[i].map((c) => [c.id, `${w.name} / ${c.name}`])));
-  return groups.map((group) => {
+  const cards = groups.map((group) => {
     const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
     const head = element('div', 'flex flex-wrap items-center gap-2');
     head.append(element('h2', 'mr-auto text-[17px] font-bold', `${group.name} (${group.camera_ids.length})`),
@@ -292,6 +308,7 @@ function drawGroups() {
     panel.append(head, group.camera_ids.length ? list : element('p', 'text-muted', 'Belum ada kamera.'));
     return panel;
   });
+  return [...cards, ...presetPanel()];
 }
 
 // ---- bagikan akses ----
