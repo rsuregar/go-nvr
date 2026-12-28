@@ -55,7 +55,6 @@ import id.gonvr.cctv.core.LivePlayer
 import id.gonvr.cctv.core.Recording
 import id.gonvr.cctv.core.Site
 import id.gonvr.cctv.core.dayRange
-import id.gonvr.cctv.core.liveUrls
 import id.gonvr.cctv.core.neighbor
 import id.gonvr.cctv.core.timeRange
 import id.gonvr.cctv.core.zoneOf
@@ -112,7 +111,7 @@ private fun LiveBox(
         if (paused) {
             Empty("Dijeda")
         } else {
-            LivePlayer(liveUrls(api, site), api.headers(), muted, Modifier.fillMaxSize())
+            LivePlayer(api, site, muted, Modifier.fillMaxSize())
             LiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
         }
         Row(Modifier.align(Alignment.BottomStart).padding(8.dp), Arrangement.spacedBy(8.dp)) {
@@ -211,7 +210,7 @@ fun FullLive(vm: CctvViewModel, site: Site, scope: String, onBack: () -> Unit, o
     var muted by rememberSaveable { mutableStateOf(false) }
     IdleGate(vm.idleMinutes, Modifier.fillMaxSize().background(Color.Black), stopped = { Stopped(vm.idleMinutes, it) }) {
         Box(Modifier.fillMaxSize()) {
-            if (paused) Empty("Dijeda") else LivePlayer(liveUrls(api, site), api.headers(), muted, Modifier.fillMaxSize())
+            if (paused) Empty("Dijeda") else LivePlayer(api, site, muted, Modifier.fillMaxSize())
             // Lapisan sentuh di atas video: pemutar tidak meneruskan ketukan.
             Box(
                 Modifier.fillMaxSize().swipeCamera(vm, site, scope, onCamera)

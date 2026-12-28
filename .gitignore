@@ -7,6 +7,8 @@ node_modules/
 .superpowers/
 .claude/
 .DS_Store
+# Tangkapan layar uji emulator (testkit/uji-emulator.sh).
+/layar/
 android-app/.gradle/
 android-app/**/build/
 android-app/.kotlin/

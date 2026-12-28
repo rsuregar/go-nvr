@@ -157,7 +157,7 @@ Sekali saja: `deploy/kirim-cloudpanel.sh netra --live`. Skrip mengunduh MediaMTX
 - STB menyiarkan lewat pintu HTTPS server, langsung ke alamat IP-nya (tidak lewat Cloudflare). Di Kelola, **kosongkan IP WireGuard** dan lewati bagian 4.4.
 - Sub-stream kamera harus **H.264**: versi ubahan H.264 tidak dibuat di server bersama.
 - Gambar WebRTC berjalan langsung antara server dan penonton di UDP 8189, tanpa port masuk yang dibuka. Di jaringan yang ketat pemutar memakai HLS (telat beberapa detik), yang lewat Cloudflare; aturan Cloudflare membatasi video lewat CDN-nya.
-- Aplikasi HP dan TV masih memakai HLS.
+- Aplikasi HP dan TV juga memakai WebRTC, dengan HLS sebagai cadangan. Berlaku untuk APK yang dibangun sesudah perubahan ini.
 - Mematikan live: hapus `~/netra/mediamtx`, hapus baris `LIVE_`, `MEDIAMTX_`, dan `MTX_` di `server.env`, lalu `pkill mediamtx` dan `pkill netra-server`.
 
 Di belakang Cloudflare, CloudPanel sudah meneruskan alamat asli pengunjung, jadi tidak perlu mengubah Vhost. Batas salah masuk: 5 kali per akun dari satu alamat, 20 kali per alamat, dan 50 kali per akun dari semua alamat, dalam 15 menit.
@@ -241,9 +241,9 @@ Uji dari VPS: `ping 10.10.0.11`. Sesudah tersambung, STB bisa diurus dari jauh l
 
 ## 5. Aplikasi HP dan TV
 
-**Aplikasi belum dicoba di HP atau TV sungguhan, dan tampilannya masih yang lama.** Kodenya ada di cabang `tahap-6-android`. Aplikasi HP lulus uji alur di emulator; aplikasi TV sudah bisa dibangun, belum diuji.
+**Aplikasi belum dicoba di HP atau TV sungguhan.** Kodenya ada di `android-app/`. Aplikasi HP dan TV lulus uji alur di emulator.
 
-Bangun di Mac (perlu Java 21 dan Android SDK), dari cabang itu:
+Bangun di Mac (perlu Java 21 dan Android SDK):
 
 ```bash
 gradle -p android-app :mobile:assembleDebug :tv:assembleDebug
@@ -251,7 +251,7 @@ gradle -p android-app :mobile:assembleDebug :tv:assembleDebug
 
 APK-nya ada di `android-app/mobile/build/outputs/apk/debug/` dan `android-app/tv/build/outputs/apk/debug/`. Itu APK uji.
 
-APK bertanda tangan juga dibuat di Mac, dari cabang itu. Sekali saja, buat kunci tanda tangan, lalu **cadangkan berkas dan sandinya**:
+APK bertanda tangan juga dibuat di Mac. Sekali saja, buat kunci tanda tangan, lalu **cadangkan berkas dan sandinya**:
 
 ```bash
 deploy/buat-kunci-android.sh

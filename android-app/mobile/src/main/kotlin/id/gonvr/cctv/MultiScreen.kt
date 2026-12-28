@@ -43,7 +43,6 @@ import id.gonvr.cctv.core.LivePlayer
 import id.gonvr.cctv.core.Site
 import id.gonvr.cctv.core.inScope
 import id.gonvr.cctv.core.gridShape
-import id.gonvr.cctv.core.liveUrls
 import id.gonvr.cctv.core.scopes
 import kotlinx.coroutines.launch
 
@@ -100,7 +99,7 @@ private fun LiveGrid(vm: CctvViewModel, sites: List<Site>, size: Int, grouped: B
                                     continue
                                 }
                                 Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
-                                    if (showing) LivePlayer(liveUrls(api, site), api.headers(), muted = true, Modifier.fillMaxSize())
+                                    if (showing) LivePlayer(api, site, muted = true, Modifier.fillMaxSize())
                                     Text(
                                         if (grouped) site.title else site.camera.name,
                                         Modifier.padding(3.dp).background(Color(0xB80A0C0F), RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),

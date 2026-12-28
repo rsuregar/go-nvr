@@ -1,6 +1,8 @@
 package id.gonvr.cctv
 
 import android.os.ParcelFileDescriptor
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
@@ -13,6 +15,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import kotlin.math.abs
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +45,22 @@ class AlurTest {
             ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("screencap -p"))
                 .use { png -> png.copyTo(it) }
         }
+    }
+
+    private fun renderers(view: View): List<View> = when {
+        view.javaClass.name == "org.webrtc.SurfaceViewRenderer" -> listOf(view)
+        view is ViewGroup -> (0 until view.childCount).flatMap { renderers(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** Video WebRTC tidak boleh terpotong: bidang gambarnya sebentuk dengan videonya, juga di kotak jangkung. */
+    private fun assertWholePicture(cameras: Int) {
+        var shapes = emptyList<Float>()
+        app.activityRule.scenario.onActivity { activity ->
+            shapes = renderers(activity.window.decorView).filter { it.height > 0 }.map { it.width.toFloat() / it.height }
+        }
+        // Kamera palsu 640x360 (16:9).
+        assertTrue("bentuk bidang video: $shapes", shapes.count { abs(it - 16f / 9f) < 0.05f } >= cameras)
     }
 
     @Test fun masukLiveRekaman() {
@@ -83,6 +103,7 @@ class AlurTest {
         app.onNodeWithTag("layout-4").performClick()
         await(hasTestTag("live-playing"), 90)
         shot("4-kisi")
+        assertWholePicture(2)
         app.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         await(hasTestTag("nav-rekaman"))
 

@@ -16,7 +16,11 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            // Pustaka WebRTC besar: rilis hanya memuat HP dan TV ARM. Debug tetap memuat x86 untuk emulator CI.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

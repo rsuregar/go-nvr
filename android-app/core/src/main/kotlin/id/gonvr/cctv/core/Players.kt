@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,25 +60,53 @@ private enum class Phase(val tag: String, val text: String) {
 }
 
 /**
- * Live satu kamera. Sumber dicoba berurutan; yang tidak bisa diputar perangkat ini dilewati.
- * Di latar belakang pemutar dibuang, jadi STB ikut berhenti menyiarkan.
+ * Live satu kamera. Sumber dicoba berurutan: WebRTC (realtime) lebih dulu, lalu HLS yang telat
+ * beberapa detik. Di latar belakang pemutar dibuang, jadi STB ikut berhenti menyiarkan.
  */
 @Composable
-fun LivePlayer(urls: List<String>, headers: Map<String, String>, muted: Boolean, modifier: Modifier = Modifier) {
+fun LivePlayer(api: Api, site: Site, muted: Boolean, modifier: Modifier = Modifier) {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val sources = remember(api, site.workspace.slug, site.camera.code) { liveSources(api, site) }
     Box(modifier.background(Color.Black)) {
-        if (state.isAtLeast(Lifecycle.State.STARTED)) Live(urls, headers, muted)
+        if (state.isAtLeast(Lifecycle.State.STARTED)) Live(api, sources, muted)
     }
 }
 
 @Composable
-private fun Live(urls: List<String>, headers: Map<String, String>, muted: Boolean) {
+private fun Live(api: Api, sources: List<LiveSource>, muted: Boolean) {
+    var index by remember(sources) { mutableIntStateOf(0) }
+    var round by remember(sources) { mutableIntStateOf(0) } // tiap percobaan memakai pemutar baru
+    var phase by remember(sources) { mutableStateOf(Phase.Loading) }
+
+    Box(Modifier.fillMaxSize().testTag(phase.tag), contentAlignment = Alignment.Center) {
+        key(sources, round) {
+            val source = sources[index]
+            val playing = { phase = Phase.Playing }
+            val ended: suspend (Boolean) -> Unit = { played ->
+                val next = afterSource(index, sources.size, played)
+                if (next == null) phase = Phase.Failed else if (phase != Phase.Failed) phase = Phase.Loading
+                if (played) delay(1000) else if (next == null) delay(5000)
+                index = next ?: 0
+                round++
+            }
+            if (source.webrtc) RtcVideo(api, source.url, muted, playing, ended)
+            else HlsVideo(source.url, api.headers(), muted, playing, ended)
+        }
+        if (phase.text.isNotEmpty()) BasicText(phase.text, style = TextStyle(color = Cctv.Dim))
+    }
+}
+
+@Composable
+private fun HlsVideo(
+    url: String,
+    headers: Map<String, String>,
+    muted: Boolean,
+    onPlaying: () -> Unit,
+    onEnd: suspend (played: Boolean) -> Unit,
+) {
     val context = LocalContext.current
-    val player = remember(urls, headers) { cctvPlayer(context, headers) }
-    var source by remember(player) { mutableIntStateOf(0) }
-    var attempt by remember(player) { mutableIntStateOf(0) }
-    var phase by remember(player) { mutableStateOf(Phase.Loading) }
-    var broken by remember(player) { mutableStateOf(false) }
+    val player = remember { cctvPlayer(context, headers) }
+    var broken by remember { mutableStateOf(false) }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -94,39 +123,19 @@ private fun Live(urls: List<String>, headers: Map<String, String>, muted: Boolea
         onDispose { player.release() }
     }
     LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
-    LaunchedEffect(player, attempt) {
-        if (phase != Phase.Failed) phase = Phase.Loading
-        broken = false
-        player.setMediaItem(MediaItem.fromUri(urls[source]))
+    LaunchedEffect(player) {
+        player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.play()
-        var last = -1L
-        var stalled = 0
-        // Galat, atau gambar tidak bergerak: 20 detik saat menyambung, 10 detik saat sudah jalan.
-        while (!broken && stalled < if (phase == Phase.Playing) 10 else 20) {
+        val stall = Stall()
+        while (!broken) {
             delay(1000)
-            val position = player.currentPosition
-            if (player.isPlaying && position != last) {
-                stalled = 0
-                phase = Phase.Playing
-            } else {
-                stalled++
-            }
-            last = position
+            val gaveUp = stall.tick(if (player.isPlaying) player.currentPosition else null)
+            if (stall.played) onPlaying()
+            if (gaveUp) break
         }
         player.stop()
-        source = (source + 1) % urls.size
-        if (source == 0) {
-            phase = Phase.Failed
-            delay(5000)
-        } else {
-            phase = Phase.Loading
-        }
-        attempt++
+        onEnd(stall.played)
     }
-
-    Box(Modifier.fillMaxSize().testTag(phase.tag), contentAlignment = Alignment.Center) {
-        VideoSurface(player, controls = false, Modifier.fillMaxSize())
-        if (phase.text.isNotEmpty()) BasicText(phase.text, style = TextStyle(color = Cctv.Dim))
-    }
+    VideoSurface(player, controls = false, Modifier.fillMaxSize())
 }

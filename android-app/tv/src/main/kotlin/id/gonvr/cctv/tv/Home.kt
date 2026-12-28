@@ -65,7 +65,6 @@ import id.gonvr.cctv.core.Site
 import id.gonvr.cctv.core.inScope
 import id.gonvr.cctv.core.gridShape
 import id.gonvr.cctv.core.idleLabel
-import id.gonvr.cctv.core.liveUrls
 import id.gonvr.cctv.core.scopes
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -317,7 +316,7 @@ private fun Tile(vm: CctvViewModel, site: Site, name: String, header: Boolean, m
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-                LivePlayer(liveUrls(api, site), api.headers(), muted = true, Modifier.fillMaxSize())
+                LivePlayer(api, site, muted = true, Modifier.fillMaxSize())
                 if (!header) Label(site, Modifier.align(Alignment.BottomStart).padding(7.dp))
             }
         }
@@ -348,7 +347,7 @@ private fun Solo(vm: CctvViewModel, site: Site, onBack: () -> Unit) {
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { back.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("solo")) {
-        LivePlayer(liveUrls(api, site), api.headers(), muted = false, Modifier.fillMaxSize())
+        LivePlayer(api, site, muted = false, Modifier.fillMaxSize())
         Row(
             Modifier.align(Alignment.BottomCenter).padding(24.dp).fillMaxWidth()
                 .background(Color(0xCC0A0C0F), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 7.dp),

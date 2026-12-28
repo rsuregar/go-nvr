@@ -16,7 +16,32 @@ fun liveSources(api: Api, site: Site): List<LiveSource> = listOf("", "_h264").fl
     listOf(source("webrtc/$path/whep", true), source("live/$path/index.m3u8", false))
 }
 
-fun liveUrls(api: Api, site: Site): List<String> = liveSources(api, site).filterNot { it.webrtc }.map { it.url }
+/** Sumber sesudah yang ini gagal, sama dengan web; null berarti semuanya sudah dicoba. */
+fun afterSource(index: Int, count: Int, played: Boolean): Int? = when {
+    played -> 0 // tadinya jalan: mulai lagi dari WebRTC
+    index + 1 < count -> index + 1
+    else -> null
+}
+
+/** Kapan satu sumber dianggap gagal: gambar tidak maju 20 detik saat menyambung, 10 detik sesudah jalan. */
+class Stall {
+    var played = false
+        private set
+    private var last: Long? = null
+    private var still = 0
+
+    /** Dipanggil tiap detik dengan posisi atau jumlah gambar, null bila belum jalan. true berarti menyerah. */
+    fun tick(progress: Long?): Boolean {
+        if (progress != null && progress != last) {
+            last = progress
+            still = 0
+            played = true
+        } else {
+            still++
+        }
+        return still >= if (played) 10 else 20
+    }
+}
 
 /** Jumlah kamera per halaman (PRD 8.1). */
 val GRID_SIZES = listOf(1, 2, 4, 6, 9, 12, 16)

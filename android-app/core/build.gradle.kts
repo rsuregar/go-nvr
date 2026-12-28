@@ -29,6 +29,7 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.media3.hls)
     implementation(libs.media3.datasource)
+    implementation(libs.webrtc)
     api(libs.lifecycle.runtime.compose)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)

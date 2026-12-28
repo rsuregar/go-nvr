@@ -7,6 +7,8 @@
 # --netra: susunan server bersama (netra): tanpa Caddy, STB lewat terowongan HTTPS, MediaMTX
 # dikunci LIVE_SECRET, memakai deploy/mediamtx-netra.yml.
 #
+# Emulator Android dengan --netra: CCTV_E2E_ICE_HOST=10.0.2.2, supaya gambar WebRTC sampai ke sana.
+#
 # Perlu: go, ffmpeg, ffprobe, mediamtx, caddy, mariadb, jq, curl, htpasswd.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -78,7 +80,7 @@ until_ok 10 "server tidak menyala" listening $api
 
 CCTV_RTSP="127.0.0.1:$rtsp" MTX_RTSPADDRESS="127.0.0.1:$rtsp" MTX_HLSADDRESS="127.0.0.1:$hls" \
   MTX_WEBRTCADDRESS="127.0.0.1:$whep" MTX_APIADDRESS="127.0.0.1:$mtxapi" MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$udp" \
-  MTX_AUTHHTTPADDRESS="http://127.0.0.1:$api/api/live/mediamtx-auth" MTX_WEBRTCADDITIONALHOSTS=127.0.0.1 \
+  MTX_AUTHHTTPADDRESS="http://127.0.0.1:$api/api/live/mediamtx-auth" MTX_WEBRTCADDITIONALHOSTS="${CCTV_E2E_ICE_HOST:-127.0.0.1}" \
   mediamtx "$root/deploy/mediamtx${netra:+-netra}.yml" >"$work/mediamtx.log" 2>&1 &
 pids+=("$!")
 if [ -z "$netra" ]; then

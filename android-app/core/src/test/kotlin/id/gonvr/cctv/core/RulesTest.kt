@@ -89,4 +89,34 @@ class RulesTest {
         val start = Instant.parse("2026-12-28T04:10:00Z")
         assertEquals("11.10 – 11.15", timeRange(start, 300_000, ZoneId.of("Asia/Jakarta")))
     }
+
+    @Test fun nextLiveSource() {
+        assertEquals(2, afterSource(1, 4, played = false))
+        assertNull(afterSource(3, 4, played = false)) // semua sudah dicoba
+        assertEquals(0, afterSource(2, 4, played = true)) // yang tadinya jalan: mulai lagi dari WebRTC
+    }
+
+    @Test fun stallGivesUpAfterTwentySecondsWithoutPicture() {
+        val stall = Stall()
+        repeat(19) { assertFalse(stall.tick(null)) }
+        assertTrue(stall.tick(null))
+        assertFalse(stall.played)
+    }
+
+    @Test fun stallGivesUpAfterTenSecondsFrozen() {
+        val stall = Stall()
+        assertFalse(stall.tick(1))
+        assertTrue(stall.played)
+        assertFalse(stall.tick(2))
+        repeat(9) { assertFalse(stall.tick(2)) }
+        assertTrue(stall.tick(2))
+    }
+
+    @Test fun stallIgnoresPausesInPicture() {
+        val stall = Stall()
+        stall.tick(5)
+        // Sedang menunggu data (tidak ada posisi) lalu lanjut di posisi yang sama: belum maju.
+        repeat(9) { assertFalse(stall.tick(null)) }
+        assertTrue(stall.tick(5))
+    }
 }
