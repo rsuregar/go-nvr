@@ -42,6 +42,16 @@ if [ ! -f "$backup" ]; then
   ls cadangan/*.sql.gz | sort -r | tail -n +8 | xargs -r rm --
 fi
 
+# Live: MediaMTX milik akun ini, bila sudah dipasang. Semua pintunya lokal kecuali UDP 8189.
+if [ -x mediamtx ] && [ -n "${LIVE_SECRET:-}" ]; then
+  (
+    exec 7>kunci-media
+    flock -n 7 || exit 0
+    export MTX_AUTHHTTPADDRESS="http://$LISTEN_ADDR/api/live/mediamtx-auth"
+    exec ./mediamtx mediamtx.yml
+  ) &
+fi
+
 exec 9>kunci
 flock -n 9 || exit 0 # server sudah jalan: kuncinya dipegang server
 db netra <schema.sql # tiap server dinyalakan: tabel baru dari versi baru ikut dibuat

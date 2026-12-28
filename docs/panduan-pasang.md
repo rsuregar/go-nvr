@@ -138,7 +138,7 @@ Server tidak bisa melapor bila VPS-nya sendiri mati. Untuk itu daftarkan `https:
 
 ## 3b. VPS yang sudah memakai CloudPanel
 
-Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Tanpa `sudo`: program dan database-nya tinggal di `~/netra` milik akun situs dan dinyalakan `crontab`-nya. Yang dipasang hanya web dan API NETRA; live dan WireGuard belum termasuk.
+Pakai cara ini sebagai pengganti bagian 3 bila server sudah menjalankan situs lain lewat CloudPanel. Tanpa `sudo`: program dan database-nya tinggal di `~/netra` milik akun situs dan dinyalakan `crontab`-nya. Tidak perlu WireGuard dan tidak perlu membuka port.
 
 1. Di CloudPanel: **Add Site → Create a Reverse Proxy**, domain `netra.alakhyar.sch.id`, Reverse Proxy Url `http://127.0.0.1:8888` (port lain boleh asal kosong), pasang sertifikatnya, dan beri kunci SSH untuk akun situs.
 2. Di Mac: `deploy/kirim-cloudpanel.sh netra 8888 email@pemilik` (`netra` = tujuan ssh akun situs).
@@ -149,6 +149,16 @@ Database-nya MySQL tersendiri (`~/netra/db`, sekitar 160 MB memori), tanpa sandi
 Memperbarui: `deploy/kirim-cloudpanel.sh netra`. Lupa kata sandi atau link kedaluwarsa: hapus `link-sandi.txt`, lalu `pkill netra-server`; cron menyalakannya lagi dengan link baru. Bila tidak menyala, lihat `~/netra/server.log` dan `~/netra/db.log`.
 
 Google Drive belum disambungkan (`DRIVE_OFF=1` di `server.env`), jadi rekaman belum disimpan.
+
+### Nonton langsung (live)
+
+Sekali saja: `deploy/kirim-cloudpanel.sh netra --live`. Skrip mengunduh MediaMTX (sidik jarinya diperiksa), menaruhnya di `~/netra`, membuat rahasia di `server.env`, lalu menyalakannya lewat cron yang sama. Kalau port 8554, 8885, 8889, 9997, atau 8189 sudah dipakai program lain, live tidak dinyalakan.
+
+- STB menyiarkan lewat pintu HTTPS server, langsung ke alamat IP-nya (tidak lewat Cloudflare). Di Kelola, **kosongkan IP WireGuard** dan lewati bagian 4.4.
+- Sub-stream kamera harus **H.264**: versi ubahan H.264 tidak dibuat di server bersama.
+- Gambar WebRTC berjalan langsung antara server dan penonton di UDP 8189, tanpa port masuk yang dibuka. Di jaringan yang ketat pemutar memakai HLS (telat beberapa detik), yang lewat Cloudflare; aturan Cloudflare membatasi video lewat CDN-nya.
+- Aplikasi HP dan TV masih memakai HLS.
+- Mematikan live: hapus `~/netra/mediamtx`, hapus baris `LIVE_`, `MEDIAMTX_`, dan `MTX_` di `server.env`, lalu `pkill mediamtx` dan `pkill netra-server`.
 
 Di belakang Cloudflare, CloudPanel sudah meneruskan alamat asli pengunjung, jadi tidak perlu mengubah Vhost. Batas salah masuk: 5 kali per akun dari satu alamat, 20 kali per alamat, dan 50 kali per akun dari semua alamat, dalam 15 menit.
 

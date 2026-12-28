@@ -1,0 +1,35 @@
+# MediaMTX di server yang dipakai bersama situs lain (netra): tanpa WireGuard, tanpa Caddy, tanpa
+# port masuk yang harus dibuka. Semua pintunya hanya di mesin ini dan minta LIVE_SECRET; satu-satunya
+# yang bicara ke luar adalah gambar WebRTC di UDP 8189.
+logLevel: warn
+
+# Siapa boleh menyiarkan, menonton, dan memakai API diputuskan netra-server. Tidak ada pengecualian:
+# akun lain di server yang sama juga bisa memanggil alamat lokal ini.
+authMethod: http
+authHTTPAddress: http://127.0.0.1:8888/api/live/mediamtx-auth
+authHTTPExclude: []
+
+api: true
+apiAddress: 127.0.0.1:9997
+
+# STB menyiarkan lewat terowongan HTTPS milik netra-server, yang menyambung ke sini.
+rtsp: true
+rtspTransports: [tcp]
+rtspAddress: 127.0.0.1:8554
+
+hls: true
+hlsAddress: 127.0.0.1:8885
+hlsVariant: fmp4
+hlsSegmentDuration: 1s
+
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcLocalUDPAddress: :8189
+
+rtmp: false
+srt: false
+moq: false
+
+# Tanpa versi _h264: mengolah ulang video memberati server bersama. Sub-stream kamera harus H.264.
+paths:
+  all_others:

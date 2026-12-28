@@ -127,7 +127,7 @@ function buildingFields(workspace) {
   return [
     { name: 'name', label: 'Nama gedung', value: workspace?.name, required: true },
     { name: 'timezone', label: 'Zona waktu', value: workspace?.timezone ?? 'Asia/Jakarta', required: true },
-    { name: 'wireguard_ip', label: 'IP WireGuard STB (untuk live)', value: workspace?.wireguard_ip, hint: 'Contoh 10.10.0.11. Hanya alamat ini yang boleh menyiarkan untuk gedung ini.' },
+    { name: 'wireguard_ip', label: 'IP WireGuard STB (boleh kosong)', value: workspace?.wireguard_ip, hint: 'Hanya untuk server yang memakai WireGuard, contoh 10.10.0.11. Server netra tidak memerlukannya.' },
   ];
 }
 

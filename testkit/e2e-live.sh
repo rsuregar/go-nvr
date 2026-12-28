@@ -2,17 +2,24 @@
 # Uji live ujung ke ujung: kamera palsu -> agen -> MediaMTX -> Caddy (izin) -> penonton.
 # Memakai deploy/Caddyfile dan deploy/mediamtx.yml yang sama dengan yang dipasang di VPS.
 #
-#   testkit/e2e-live.sh [--keep]
+#   testkit/e2e-live.sh [--netra] [--keep]
+#
+# --netra: susunan server bersama (netra): tanpa Caddy, STB lewat terowongan HTTPS, MediaMTX
+# dikunci LIVE_SECRET, memakai deploy/mediamtx-netra.yml.
 #
 # Perlu: go, ffmpeg, ffprobe, mediamtx, caddy, mariadb, jq, curl, htpasswd.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 [ -n "${TEST_DB_SOCKET:-}" ] || exec "$root/testkit/testdb.sh" "$root/testkit/$(basename "$0")" "$@"
-keep=
-[ "${1:-}" = --keep ] && keep=1
+keep= netra=
+for arg in "$@"; do
+  case $arg in --keep) keep=1 ;; --netra) netra=1 ;; *) echo "pilihan tidak dikenal: $arg" >&2; exit 2 ;; esac
+done
 
 web=18443 api=18080 drive=18090 cam1=18554 cam2=18555 rtsp=18854 hls=18888 whep=18889 mtxapi=19997 udp=18189
 base="http://127.0.0.1:$web"
+[ -z "$netra" ] || base="http://127.0.0.1:$api" # server sendiri yang melayani penonton
+secret=rahasia-siar-e2e-0123456789abcdef          # hanya untuk tes ini
 email=admin@contoh.test password=rahasia-e2e-saja-123 # hanya untuk database sementara ini
 
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -63,15 +70,18 @@ until_ok 5 "Drive palsu tidak menyala" listening $drive
 DB_DSN="root@unix($TEST_DB_SOCKET)/cctv" LISTEN_ADDR="127.0.0.1:$api" WEB_DIR="$root/web-dashboard/public" \
   COOKIE_SECURE=false DRIVE_FAKE_URL="http://127.0.0.1:$drive" \
   LIVE_PUBLISH_URL="rtsp://127.0.0.1:$rtsp" MEDIAMTX_API="http://127.0.0.1:$mtxapi" \
+  MEDIAMTX_HLS="${netra:+http://127.0.0.1:$hls}" MEDIAMTX_WEBRTC="${netra:+http://127.0.0.1:$whep}" \
+  LIVE_TUNNEL="$netra" LIVE_SECRET="${netra:+$secret}" \
   "$work/cctv-server" serve >"$work/server.log" 2>&1 &
 pids+=("$!")
 until_ok 10 "server tidak menyala" listening $api
 
 CCTV_RTSP="127.0.0.1:$rtsp" MTX_RTSPADDRESS="127.0.0.1:$rtsp" MTX_HLSADDRESS="127.0.0.1:$hls" \
   MTX_WEBRTCADDRESS="127.0.0.1:$whep" MTX_APIADDRESS="127.0.0.1:$mtxapi" MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$udp" \
-  MTX_AUTHHTTPADDRESS="http://127.0.0.1:$api/api/live/mediamtx-auth" \
-  mediamtx "$root/deploy/mediamtx.yml" >"$work/mediamtx.log" 2>&1 &
+  MTX_AUTHHTTPADDRESS="http://127.0.0.1:$api/api/live/mediamtx-auth" MTX_WEBRTCADDITIONALHOSTS=127.0.0.1 \
+  mediamtx "$root/deploy/mediamtx${netra:+-netra}.yml" >"$work/mediamtx.log" 2>&1 &
 pids+=("$!")
+if [ -z "$netra" ]; then
 # CCTV_E2E_SITE=:18443 membuat alamat lain (emulator Android: 10.0.2.2) ikut dilayani.
 # Tetap hanya di mesin ini: server uji memakai sandi yang tertulis di repo.
 awk '{print} /^\tadmin /{print "\tdefault_bind 127.0.0.1"}' "$root/deploy/Caddyfile" >"$work/Caddyfile"
@@ -80,8 +90,9 @@ CADDY_ADMIN=off CCTV_SITE="${CCTV_E2E_SITE:-$base}" CCTV_API="127.0.0.1:$api" CC
   XDG_DATA_HOME="$work/caddy" XDG_CONFIG_HOME="$work/caddy" \
   caddy run --config "$work/Caddyfile" --adapter caddyfile >"$work/caddy.log" 2>&1 &
 pids+=("$!")
+fi
 until_ok 10 "MediaMTX tidak menyala" listening $rtsp
-until_ok 10 "Caddy tidak menyala" listening $web
+until_ok 10 "penonton tidak dilayani" listening "${base##*:}"
 
 login() { # login <jar> <email>
   curl -sSf --max-time 10 -c "$1" -H 'Content-Type: application/json' \
@@ -134,7 +145,7 @@ expect() { # expect <kode> <jar|-> <jalur> [opsi curl]
 }
 
 a=/live/gedung-1/gerbang/index.m3u8 b=/live/gedung-1/parkir/index.m3u8
-publishing() { curl -sS --max-time 5 "http://127.0.0.1:$mtxapi/v3/paths/list" | jq '[.items[] | select(.ready)] | length'; }
+publishing() { curl -sS --max-time 5 ${netra:+-u "netra:$secret"} "http://127.0.0.1:$mtxapi/v3/paths/list" | jq '[.items[] | select(.ready)] | length'; }
 quiet() { [ "$(publishing)" = 0 ]; }
 sleep 8 # agen sudah mengambil config
 quiet || fail "STB menyiarkan padahal tidak ada penonton"
@@ -143,12 +154,24 @@ until_ok 60 "siaran H.264 tidak sampai" is "$work/admin" $a h264,opus
 echo "ok 1 - H.264 tampil bersuara lewat HLS"
 until_ok 60 "siaran H.265 tidak sampai" is "$work/admin" $b hevc,opus
 echo "ok 2 - H.265 diteruskan apa adanya, bersuara"
-until_ok 60 "versi H.264 dari H.265 tidak jalan" is "$work/admin" /live/gedung-1/parkir_h264/index.m3u8 h264,opus
-echo "ok 3 - versi _h264 diolah saat diminta"
+if [ -z "$netra" ]; then
+  until_ok 60 "versi H.264 dari H.265 tidak jalan" is "$work/admin" /live/gedung-1/parkir_h264/index.m3u8 h264,opus
+  echo "ok 3 - versi _h264 diolah saat diminta"
+else
+  # Akun lain di server yang sama hanya punya alamat lokal ini, tanpa rahasia.
+  door() { curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$@"; }
+  [ "$(door "http://127.0.0.1:$mtxapi/v3/paths/list")" = 401 ] || fail "API MediaMTX terbuka"
+  [ "$(door -X POST "http://127.0.0.1:$mtxapi/v3/config/paths/add/x" -d '{}')" = 401 ] || fail "API MediaMTX bisa diubah"
+  [ "$(door -X POST -H 'Content-Type: application/sdp' -d x "http://127.0.0.1:$whep/gedung-1/gerbang/whep")" = 401 ] || fail "WebRTC terbuka"
+  [ "$(door -L -c "$work/discard" -b "$work/discard" "http://127.0.0.1:$hls/gedung-1/gerbang/index.m3u8")" = 401 ] || fail "HLS terbuka"
+  ! ffprobe -v error -rtsp_transport tcp "rtsp://127.0.0.1:$rtsp/gedung-1/gerbang" >/dev/null 2>&1 || fail "RTSP terbuka"
+  echo "ok 3 - tanpa rahasia, semua pintu MediaMTX tertutup"
+fi
 
 expect 401 - $a
 expect 401 - /webrtc/gedung-1/gerbang/whep -H 'Content-Type: application/sdp' -d x
-expect 404 - /api/live/mediamtx-auth -H 'Content-Type: application/json' -d '{"action":"read","ip":"127.0.0.1"}'
+if [ -z "$netra" ]; then hidden=404 from=(); else hidden=401 from=(-H 'X-Forwarded-For: 8.8.8.8'); fi # nginx menambah header itu
+expect $hidden - /api/live/mediamtx-auth ${from[@]+"${from[@]}"} -H 'Content-Type: application/json' -d '{"action":"read","ip":"127.0.0.1"}'
 echo "ok 4 - tanpa masuk ditolak; pemeriksa siaran tidak terbuka ke luar"
 
 post /api/users "{\"name\":\"Penonton\",\"email\":\"lihat@contoh.test\",\"password\":\"$password\"}" >/dev/null
@@ -172,6 +195,7 @@ publish() {
 }
 ! publish gedung-2/lobi || fail "STB bisa menyiarkan ke gedung lain"
 ! publish gedung-1/tidak-ada || fail "bisa menyiarkan ke kamera yang tidak ada"
+[ -z "$netra" ] || ! publish gedung-1/gerbang || fail "bisa menyiarkan tanpa sandi siar"
 echo "ok 6 - menyiarkan ke gedung lain ditolak"
 
 curl -sSf --max-time 10 -b "$work/admin" -X DELETE \
