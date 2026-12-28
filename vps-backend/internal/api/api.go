@@ -93,6 +93,7 @@ func (s *Server) routes() []route {
 		{"POST /api/live/mediamtx-auth", s.mediaMTXAuth},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
 		{"GET /api/edge/live", s.requireEdge(s.edgeLive)},
+		{"GET /api/edge/tunnel", s.edgeTunnel},
 		{"POST /api/edge/uploads", s.requireEdge(s.edgeUpload)},
 		{"POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat)},
 		{"POST /api/edge/uploads/{id}/complete", s.requireEdge(s.edgeComplete)},

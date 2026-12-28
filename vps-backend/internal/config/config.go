@@ -28,6 +28,7 @@ type Config struct {
 	RetentionDays   int
 	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
 	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
+	LiveTunnel      bool   // STB menyiarkan lewat HTTPS, bukan lewat WireGuard
 
 	TelegramToken  string // kosong berarti tanpa peringatan
 	TelegramChatID string
@@ -54,6 +55,9 @@ func Load() (Config, error) {
 	}
 	if c.MediaMTXAPI != "" && !isLoopback(c.MediaMTXAPI) {
 		return c, errors.New("MEDIAMTX_API hanya boleh ke mesin ini")
+	}
+	if c.LiveTunnel && !isLoopback(c.LivePublishURL) {
+		return c, errors.New("LIVE_TUNNEL butuh LIVE_PUBLISH_URL ke mesin ini")
 	}
 	if (c.TelegramToken == "") != (c.TelegramChatID == "") {
 		return c, errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID harus diisi keduanya")
@@ -85,6 +89,7 @@ func Read() Config {
 		DriveOff:        os.Getenv("DRIVE_OFF") == "1",
 		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
 		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
+		LiveTunnel:      os.Getenv("LIVE_TUNNEL") == "1",
 		TelegramToken:   os.Getenv("TELEGRAM_TOKEN"),
 		TelegramChatID:  os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramAPI:     env("TELEGRAM_API", telegramAPI),
