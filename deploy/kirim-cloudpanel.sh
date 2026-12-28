@@ -46,7 +46,7 @@ if [ -n "$live" ]; then
   cp "$unduh/mediamtx" "$out/mediamtx"
 fi
 # Disalin ke folder sementara dulu: program yang sedang jalan tidak bisa ditimpa, hanya diganti.
-COPYFILE_DISABLE=1 tar --no-xattrs -C "$out" -cf - . | ssh "$host" 'set -e
+COPYFILE_DISABLE=1 tar --no-xattrs --exclude=.claude -C "$out" -cf - . | ssh "$host" 'set -e
   mkdir -p ~/netra/tmp && chmod 700 ~/netra && cd ~/netra
   rm -rf baru && mkdir baru && tar -C baru -xf -
   rm -rf web && mv -f baru/* . && rmdir baru
