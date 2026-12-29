@@ -7,6 +7,21 @@ export function ezvizURLs(ip, code) {
   return { main: `${base}main/av_stream`, sub: `${base}sub/av_stream` };
 }
 
+// Alamat RTSP Hikvision / NVR untuk channel ISAPI (mis. main 101, sub 102).
+export function hikvisionURLs(host, user, pass, mainID, subID = mainID + 1) {
+  if (!host?.trim() || !user?.trim() || !pass || !mainID) return null;
+  const base = `rtsp://${user.trim()}:${pass}@${host.trim()}:554/Streaming/Channels/`;
+  return { main: `${base}${mainID}`, sub: `${base}${subID}` };
+}
+
+export function slugifyCode(name) {
+  return String(name ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 100);
+}
+
 // Ambil host/IP dari URL RTSP (memisahkan userinfo pada '@' terakhir karena kode boleh berisi '@').
 export function rtspHost(raw) {
   if (!raw?.startsWith('rtsp://')) return '';

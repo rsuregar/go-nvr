@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ezvizURLs, rtspHost, guessSubnet, cameraStatus, deviceName, gigabytes } from './public/status.js';
+import { ezvizURLs, hikvisionURLs, slugifyCode, rtspHost, guessSubnet, cameraStatus, deviceName, gigabytes } from './public/status.js';
 
 test('ezvizURLs menyusun alamat main dan sub tanpa mengubah kode', () => {
   assert.deepEqual(ezvizURLs(' 192.168.1.20 ', 'AB@C/D'), {
@@ -12,6 +12,16 @@ test('ezvizURLs menyusun alamat main dan sub tanpa mengubah kode', () => {
 test('ezvizURLs kosong bila IP atau kode belum diisi', () => {
   assert.equal(ezvizURLs('', 'ABC'), null);
   assert.equal(ezvizURLs('10.0.0.2', ''), null);
+});
+
+test('hikvisionURLs dan slugifyCode menyusun URL channel ISAPI dan kode kamera', () => {
+  assert.deepEqual(hikvisionURLs(' 192.168.10.2 ', ' admin ', 'p@ss', 101, 102), {
+    main: 'rtsp://admin:p@ss@192.168.10.2:554/Streaming/Channels/101',
+    sub: 'rtsp://admin:p@ss@192.168.10.2:554/Streaming/Channels/102',
+  });
+  assert.equal(hikvisionURLs('192.168.10.2', 'admin', '', 101), null);
+  assert.equal(slugifyCode('Gerbang Utama (1)'), 'gerbang-utama-1');
+  assert.equal(slugifyCode('  CH 2  '), 'ch-2');
 });
 
 test('rtspHost dan guessSubnet membaca IP kamera dan menebak /24 privat', () => {

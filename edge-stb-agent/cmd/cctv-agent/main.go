@@ -186,21 +186,36 @@ func run(ctx context.Context, configPath string) error {
 	})
 	wg.Go(func() {
 		every(ctx, func() time.Duration {
-			subnet, err := api.ScanTask(ctx)
-			if err != nil || subnet == "" {
+			job, err := api.ScanTask(ctx)
+			if err != nil || job.Mode == "" {
 				return scanEvery
 			}
 			scanCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			hosts, err := discover.Scan(scanCtx, subnet, discover.DefaultPort, scanTimeout)
-			cancel()
+			defer cancel()
+			if job.Mode == "isapi" {
+				res, err := discover.DiscoverISAPI(scanCtx, job.Host, job.Port, job.User, job.Password)
+				if ctx.Err() != nil {
+					return scanEvery
+				}
+				scanErr := ""
+				if err != nil {
+					scanErr = err.Error()
+					slog.Warn("pindai ISAPI gagal", "host", job.Host, "err", scanErr)
+				}
+				if err := api.ReportISAPI(ctx, job.Host, res, scanErr); err != nil && ctx.Err() == nil {
+					slog.Warn("hasil ISAPI tidak sampai", "err", err)
+				}
+				return scanEvery
+			}
+			hosts, err := discover.Scan(scanCtx, job.Subnet, discover.DefaultPort, scanTimeout)
 			if ctx.Err() != nil {
 				return scanEvery
 			}
 			if err != nil {
-				slog.Warn("pindai kamera ditolak", "subnet", subnet, "err", err)
+				slog.Warn("pindai kamera ditolak", "subnet", job.Subnet, "err", err)
 				return scanEvery
 			}
-			if err := api.ReportScan(ctx, subnet, hosts); err != nil && ctx.Err() == nil {
+			if err := api.ReportScan(ctx, job.Subnet, hosts); err != nil && ctx.Err() == nil {
 				slog.Warn("hasil pindai tidak sampai", "err", err)
 			}
 			return scanEvery

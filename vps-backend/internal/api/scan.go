@@ -10,9 +10,11 @@ import (
 )
 
 const (
-	scanLife       = 2 * time.Minute
-	scanCooldown   = 10 * time.Second
-	scanMaxResults = 256
+	scanLife          = 2 * time.Minute
+	scanCooldown      = 10 * time.Second
+	scanMaxResults    = 256
+	scanMaxChannels   = 128
+	scanMaxTextLength = 150
 )
 
 var rfc1918Subnets = []netip.Prefix{
@@ -35,13 +37,45 @@ func parseScanSubnet(raw string) (netip.Prefix, bool) {
 	return netip.Prefix{}, false
 }
 
+func parsePrivateIP(raw string) (netip.Addr, bool) {
+	addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+	if err != nil || !addr.Is4() {
+		return netip.Addr{}, false
+	}
+	for _, allowed := range rfc1918Subnets {
+		if allowed.Contains(addr) {
+			return addr, true
+		}
+	}
+	return netip.Addr{}, false
+}
+
+type isapiChannel struct {
+	MainID int    `json:"main_id"`
+	SubID  int    `json:"sub_id"`
+	Name   string `json:"name"`
+}
+
+type isapiCreds struct {
+	user string
+	pass string
+}
+
 type scanState struct {
-	Status      string    `json:"status"`
-	Subnet      string    `json:"subnet,omitempty"`
-	Hosts       []string  `json:"hosts,omitempty"`
-	RequestedAt time.Time `json:"requested_at,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at,omitempty"`
-	expiresAt   time.Time
+	Status      string         `json:"status"`
+	Mode        string         `json:"mode,omitempty"`
+	Subnet      string         `json:"subnet,omitempty"`
+	Host        string         `json:"host,omitempty"`
+	Port        int            `json:"port,omitempty"`
+	DeviceName  string         `json:"device_name,omitempty"`
+	Hosts       []string       `json:"hosts,omitempty"`
+	Channels    []isapiChannel `json:"channels,omitempty"`
+	Error       string         `json:"error,omitempty"`
+	RequestedAt time.Time      `json:"requested_at,omitempty"`
+	UpdatedAt   time.Time      `json:"updated_at,omitempty"`
+
+	expiresAt time.Time
+	creds     *isapiCreds // hanya di memori, langsung dihapus begitu diambil agen (sekali pakai)
 }
 
 // cameraScans menyimpan permintaan dan hasil pindai terakhir per gedung di memori.
@@ -58,20 +92,47 @@ func (c *cameraScans) get(wsID int64, now time.Time) scanState {
 		delete(c.byWS, wsID)
 		return scanState{Status: "idle"}
 	}
+	st.creds = nil
 	return st
 }
 
-func (c *cameraScans) start(wsID int64, subnet string, now time.Time) (scanState, bool) {
+// takeTask mengembalikan tugas pending untuk agen; kredensial ISAPI langsung dihapus dari memori.
+func (c *cameraScans) takeTask(wsID int64, now time.Time) (scanState, *isapiCreds) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st, ok := c.byWS[wsID]
+	if !ok || !now.Before(st.expiresAt) {
+		delete(c.byWS, wsID)
+		return scanState{}, nil
+	}
+	if st.Status != "pending" {
+		return scanState{}, nil
+	}
+	creds := st.creds
+	if st.Mode == "isapi" {
+		if creds == nil {
+			// Sudah pernah diambil agen; jangan dikirim ulang.
+			return scanState{}, nil
+		}
+		st.creds = nil
+		c.byWS[wsID] = st
+	}
+	return st, creds
+}
+
+func (c *cameraScans) startSubnet(wsID int64, subnet string, now time.Time) (scanState, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.byWS == nil {
 		c.byWS = map[int64]scanState{}
 	}
 	if prev, ok := c.byWS[wsID]; ok && prev.Status == "pending" && now.Before(prev.expiresAt) && now.Sub(prev.RequestedAt) < scanCooldown {
+		prev.creds = nil
 		return prev, false
 	}
 	st := scanState{
 		Status:      "pending",
+		Mode:        "subnet",
 		Subnet:      subnet,
 		Hosts:       []string{},
 		RequestedAt: now,
@@ -82,22 +143,74 @@ func (c *cameraScans) start(wsID int64, subnet string, now time.Time) (scanState
 	return st, true
 }
 
-func (c *cameraScans) complete(wsID int64, subnet string, hosts []string, now time.Time) bool {
+func (c *cameraScans) startISAPI(wsID int64, host string, port int, user, pass string, now time.Time) (scanState, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byWS == nil {
+		c.byWS = map[int64]scanState{}
+	}
+	if prev, ok := c.byWS[wsID]; ok && prev.Status == "pending" && now.Before(prev.expiresAt) && now.Sub(prev.RequestedAt) < scanCooldown {
+		prev.creds = nil
+		return prev, false
+	}
+	st := scanState{
+		Status:      "pending",
+		Mode:        "isapi",
+		Host:        host,
+		Port:        port,
+		Channels:    []isapiChannel{},
+		RequestedAt: now,
+		UpdatedAt:   now,
+		expiresAt:   now.Add(scanLife),
+		creds:       &isapiCreds{user: user, pass: pass},
+	}
+	c.byWS[wsID] = st
+	st.creds = nil
+	return st, true
+}
+
+func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	prev, ok := c.byWS[wsID]
-	if !ok || !now.Before(prev.expiresAt) || prev.Status != "pending" || prev.Subnet != subnet {
+	if !ok || !now.Before(prev.expiresAt) || prev.Status != "pending" || prev.Mode != "subnet" || prev.Subnet != subnet {
 		return false
 	}
-	st := scanState{
+	c.byWS[wsID] = scanState{
 		Status:      "done",
+		Mode:        "subnet",
 		Subnet:      subnet,
 		Hosts:       hosts,
 		RequestedAt: prev.RequestedAt,
 		UpdatedAt:   now,
 		expiresAt:   now.Add(scanLife),
 	}
-	c.byWS[wsID] = st
+	return true
+}
+
+func (c *cameraScans) completeISAPI(wsID int64, host, deviceName string, channels []isapiChannel, scanErr string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	prev, ok := c.byWS[wsID]
+	if !ok || !now.Before(prev.expiresAt) || prev.Status != "pending" || prev.Mode != "isapi" || prev.Host != host {
+		return false
+	}
+	status := "done"
+	if scanErr != "" {
+		status = "error"
+	}
+	c.byWS[wsID] = scanState{
+		Status:      status,
+		Mode:        "isapi",
+		Host:        host,
+		Port:        prev.Port,
+		DeviceName:  deviceName,
+		Channels:    channels,
+		Error:       scanErr,
+		RequestedAt: prev.RequestedAt,
+		UpdatedAt:   now,
+		expiresAt:   now.Add(scanLife),
+	}
 	return true
 }
 
@@ -112,9 +225,41 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Subnet string `json:"subnet"`
+		Mode     string `json:"mode"`
+		Subnet   string `json:"subnet"`
+		Host     string `json:"host"`
+		Port     int    `json:"port"`
+		User     string `json:"user"`
+		Password string `json:"password"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Mode == "isapi" || (in.Mode == "" && in.Host != "" && in.Subnet == "") {
+		addr, ok := parsePrivateIP(in.Host)
+		if !ok {
+			fail(w, http.StatusBadRequest, "invalid_host")
+			return
+		}
+		port := in.Port
+		if port == 0 {
+			port = 80
+		}
+		if port < 1 || port > 65535 {
+			fail(w, http.StatusBadRequest, "invalid_port")
+			return
+		}
+		user := strings.TrimSpace(in.User)
+		if user == "" || in.Password == "" {
+			fail(w, http.StatusBadRequest, "invalid_credentials")
+			return
+		}
+		st, started := s.scans.startISAPI(ws.ID, addr.String(), port, user, in.Password, s.Now())
+		if !started {
+			fail(w, http.StatusConflict, "scan_busy")
+			return
+		}
+		writeJSON(w, http.StatusAccepted, st)
 		return
 	}
 	prefix, ok := parseScanSubnet(in.Subnet)
@@ -122,7 +267,7 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "invalid_subnet")
 		return
 	}
-	st, started := s.scans.start(ws.ID, prefix.String(), s.Now())
+	st, started := s.scans.startSubnet(ws.ID, prefix.String(), s.Now())
 	if !started {
 		fail(w, http.StatusConflict, "scan_busy")
 		return
@@ -144,20 +289,70 @@ func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) edgeScanTask(w http.ResponseWriter, r *http.Request) {
-	st := s.scans.get(edgeWorkspace(r).ID, s.Now())
-	subnet := ""
-	if st.Status == "pending" {
-		subnet = st.Subnet
+	st, creds := s.scans.takeTask(edgeWorkspace(r).ID, s.Now())
+	if st.Status != "pending" {
+		writeJSON(w, http.StatusOK, map[string]string{"mode": "", "subnet": ""})
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"subnet": subnet})
+	if st.Mode == "isapi" && creds != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mode":     "isapi",
+			"host":     st.Host,
+			"port":     st.Port,
+			"user":     creds.user,
+			"password": creds.pass,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"mode": "subnet", "subnet": st.Subnet})
 }
 
 func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Subnet string   `json:"subnet"`
-		Hosts  []string `json:"hosts"`
+		Mode       string         `json:"mode"`
+		Subnet     string         `json:"subnet"`
+		Hosts      []string       `json:"hosts"`
+		Host       string         `json:"host"`
+		DeviceName string         `json:"device_name"`
+		Channels   []isapiChannel `json:"channels"`
+		Error      string         `json:"error"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Mode == "isapi" {
+		addr, ok := parsePrivateIP(in.Host)
+		if !ok || len(in.Channels) > scanMaxChannels {
+			fail(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
+		var clean []isapiChannel
+		seen := map[int]bool{}
+		for _, ch := range in.Channels {
+			if ch.MainID < 100 || ch.MainID%100 != 1 || seen[ch.MainID] {
+				continue
+			}
+			seen[ch.MainID] = true
+			sub := ch.SubID
+			if sub <= 0 {
+				sub = ch.MainID + 1
+			}
+			clean = append(clean, isapiChannel{
+				MainID: ch.MainID,
+				SubID:  sub,
+				Name:   clip(strings.TrimSpace(ch.Name), scanMaxTextLength),
+			})
+		}
+		slices.SortFunc(clean, func(a, b isapiChannel) int { return a.MainID - b.MainID })
+		s.scans.completeISAPI(
+			edgeWorkspace(r).ID,
+			addr.String(),
+			clip(strings.TrimSpace(in.DeviceName), scanMaxTextLength),
+			clean,
+			clip(strings.TrimSpace(in.Error), maxErrorLen),
+			s.Now(),
+		)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	prefix, ok := parseScanSubnet(in.Subnet)
@@ -182,6 +377,6 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 	for i, addr := range clean {
 		hosts[i] = addr.String()
 	}
-	s.scans.complete(edgeWorkspace(r).ID, prefix.String(), hosts, s.Now())
+	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, s.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
