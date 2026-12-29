@@ -81,6 +81,23 @@ func (c *Client) Live(ctx context.Context) ([]int64, error) {
 	return out.Cameras, err
 }
 
+// ScanTask menanyakan apakah ada permintaan pindai jaringan kamera untuk gedung ini.
+func (c *Client) ScanTask(ctx context.Context) (string, error) {
+	var out struct {
+		Subnet string `json:"subnet"`
+	}
+	err := c.call(ctx, "GET", "/api/edge/scan", nil, &out)
+	return out.Subnet, err
+}
+
+// ReportScan mengirim daftar IP kamera yang membuka port RTSP.
+func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string) error {
+	if hosts == nil {
+		hosts = []string{}
+	}
+	return c.call(ctx, "POST", "/api/edge/scan", map[string]any{"subnet": subnet, "hosts": hosts}, nil)
+}
+
 func (c *Client) Heartbeat(ctx context.Context, r status.Report) error {
 	return c.call(ctx, "POST", "/api/edge/heartbeat", r, nil)
 }

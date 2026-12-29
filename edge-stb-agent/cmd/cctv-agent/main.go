@@ -19,6 +19,7 @@ import (
 
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/clock"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/config"
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/discover"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/disk"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
@@ -32,6 +33,8 @@ const (
 	heartbeatEvery = time.Minute
 	configRetry    = 5 * time.Second // sampai config pertama didapat
 	liveEvery      = 2 * time.Second // seberapa cepat kamera menyala saat mulai ditonton
+	scanEvery      = 5 * time.Second // seberapa cepat permintaan pindai diambil
+	scanTimeout    = 800 * time.Millisecond
 	finalizeEvery  = 5 * time.Second
 	uploadEvery    = 15 * time.Second
 	uploadMaxWait  = 5 * time.Minute
@@ -179,6 +182,28 @@ func run(ctx context.Context, configPath string) error {
 				slog.Warn("heartbeat tidak sampai", "err", err)
 			}
 			return heartbeatEvery
+		})
+	})
+	wg.Go(func() {
+		every(ctx, func() time.Duration {
+			subnet, err := api.ScanTask(ctx)
+			if err != nil || subnet == "" {
+				return scanEvery
+			}
+			scanCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			hosts, err := discover.Scan(scanCtx, subnet, discover.DefaultPort, scanTimeout)
+			cancel()
+			if ctx.Err() != nil {
+				return scanEvery
+			}
+			if err != nil {
+				slog.Warn("pindai kamera ditolak", "subnet", subnet, "err", err)
+				return scanEvery
+			}
+			if err := api.ReportScan(ctx, subnet, hosts); err != nil && ctx.Err() == nil {
+				slog.Warn("hasil pindai tidak sampai", "err", err)
+			}
+			return scanEvery
 		})
 	})
 	trimmer := &disk.Trimmer{Outbox: outbox, Bad: bad, CountFile: dropped,

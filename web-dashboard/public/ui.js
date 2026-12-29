@@ -31,6 +31,8 @@ const MESSAGES = {
   name_taken: 'Nama kelompok itu sudah dipakai.',
   invalid_code: 'Kode kamera hanya huruf kecil, angka, dan tanda hubung.',
   invalid_rtsp_url: 'URL kamera harus diawali rtsp:// dan tanpa spasi.',
+  invalid_subnet: 'Subnet harus IPv4 privat /24 sampai /32. Contoh: 192.168.10.0/24.',
+  scan_busy: 'Pemindaian sedang berjalan. Tunggu beberapa detik lalu coba lagi.',
   code_taken: 'Kode kamera itu sudah dipakai di gedung ini.',
   user_not_found: 'Tidak ada user aktif dengan email itu.',
   invalid_pair_code: 'Kode tidak cocok atau sudah kedaluwarsa. Lihat kode yang sedang tampil di TV.',

@@ -42,6 +42,7 @@ type Server struct {
 	pairStartLimit *auth.Limiter // permintaan kode TV per alamat
 	pairCodeLimit  *auth.Limiter // tebakan kode per akun
 	tunnels        edgeTunnels
+	scans          cameraScans
 }
 
 type route struct {
@@ -74,6 +75,8 @@ func (s *Server) routes() []route {
 		{"PATCH /api/workspaces/{id}", s.requireRoot(s.updateWorkspace)},
 		{"DELETE /api/workspaces/{id}", s.requireRoot(s.deleteWorkspace)},
 		{"POST /api/workspaces/{id}/edge-key", s.requireRoot(s.newEdgeKey)},
+		{"POST /api/workspaces/{id}/scan", s.requireUser(s.startScan)},
+		{"GET /api/workspaces/{id}/scan", s.requireUser(s.getScan)},
 		{"GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras)},
 		{"POST /api/workspaces/{id}/cameras", s.requireUser(s.createCamera)},
 		{"PATCH /api/cameras/{id}", s.requireUser(s.updateCamera)},
@@ -97,6 +100,8 @@ func (s *Server) routes() []route {
 		{"POST /webrtc/", s.requireUser(s.liveProxy)},
 		{"GET /api/edge/config", s.requireEdge(s.edgeConfig)},
 		{"GET /api/edge/live", s.requireEdge(s.edgeLive)},
+		{"GET /api/edge/scan", s.requireEdge(s.edgeScanTask)},
+		{"POST /api/edge/scan", s.requireEdge(s.edgeScanResult)},
 		{"GET /api/edge/tunnel", s.edgeTunnel},
 		{"POST /api/edge/uploads", s.requireEdge(s.edgeUpload)},
 		{"POST /api/edge/heartbeat", s.requireEdge(s.edgeHeartbeat)},
