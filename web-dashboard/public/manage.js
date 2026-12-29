@@ -217,10 +217,11 @@ function drawBuildings() {
   const list = element('section', 'panel px-4 pt-1.5 pb-3.5');
   const listHead = element('div', 'flex flex-wrap items-center gap-2.5 py-2.5');
   listHead.append(element('h2', 'mr-auto text-base font-bold', `Kamera (${cameras[i].length})`));
+  const scan = button('Pindai kamera', () => scanDialog(workspace, cameras[i]));
   const add = element('button', 'btn-primary', '+ Tambah kamera');
   add.type = 'button';
   add.addEventListener('click', () => cameraDialog(workspace));
-  listHead.append(add);
+  listHead.append(scan, add);
   const rows = cameras[i].map((camera) => cameraRow(workspace, camera));
   list.append(listHead, rows.length ? table(['Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'sm:min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
   return [picker, info, list, ...buildingPresetPanel()];
@@ -248,11 +249,11 @@ function cameraRow(workspace, camera) {
   return row;
 }
 
-function cameraDialog(workspace, camera) {
+function cameraDialog(workspace, camera, initialIP = '') {
   const fields = [
     { name: 'name', label: 'Nama kamera', value: camera?.name, required: true },
     ...(camera ? [] : [{ name: 'code', label: 'Kode kamera', required: true, hint: 'Huruf kecil, angka, tanda hubung. Tidak bisa diubah.' }]),
-    { name: 'ip', label: 'IP kamera (EZVIZ)' },
+    { name: 'ip', label: 'IP kamera (EZVIZ)', value: camera ? '' : initialIP },
     { name: 'verify', label: 'Kode verifikasi (di stiker kamera)', type: 'password', hint: 'Alamat video utama dan kedua tersusun sendiri dari IP dan kode ini.' },
     { name: 'rtsp_url', label: 'URL utama', value: camera?.rtsp_url, advanced: true },
     { name: 'rtsp_sub_url', label: 'URL kedua (untuk live)', value: camera?.rtsp_sub_url, advanced: true },
@@ -272,6 +273,107 @@ function cameraDialog(workspace, camera) {
       form.elements.rtsp_sub_url.value = urls.sub;
     },
   });
+}
+
+function scanDialog(workspace, existingCameras = []) {
+  const url = `/api/workspaces/${workspace.id}/scan`;
+  const known = new Set(existingCameras.map((c) => rtspHost(c.rtsp_url)).filter(Boolean));
+  const form = element('form', 'flex flex-col gap-3 text-sm');
+  const note = element('p', 'text-xs text-muted', 'Memindai port RTSP (554) lewat agen gedung. Hanya menerima subnet IPv4 privat /24 sampai /32.');
+  const input = element('input', 'field');
+  input.name = 'subnet';
+  input.value = guessSubnet(existingCameras);
+  input.placeholder = '192.168.10.0/24';
+  input.required = true;
+  const label = element('label', 'flex flex-col gap-1.5 font-semibold');
+  label.append('Subnet kamera (CIDR)', input);
+  const start = element('button', 'btn-primary', 'Mulai pindai');
+  start.type = 'submit';
+  const actions = element('div', 'flex');
+  actions.append(start);
+  const status = element('p', 'text-sm text-muted', '');
+  const results = element('div', 'flex max-h-[40dvh] flex-col gap-1.5 overflow-auto');
+  form.append(note, label, actions, status, results);
+  const dialog = showDialog(`Pindai kamera di ${workspace.name}`, form);
+
+  let timer;
+  let closed = false;
+  dialog.addEventListener('close', () => {
+    closed = true;
+    clearTimeout(timer);
+  });
+
+  const renderHosts = (hosts = []) => {
+    results.replaceChildren();
+    if (!hosts.length) {
+      status.textContent = 'Tidak ditemukan perangkat dengan port RTSP (554) terbuka.';
+      return;
+    }
+    status.textContent = `Ditemukan ${hosts.length} perangkat.`;
+    for (const ip of hosts) {
+      const registered = known.has(ip);
+      const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
+      const left = element('div', 'flex items-center gap-2');
+      left.append(element('span', 'font-mono text-sm', ip),
+        element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru'));
+      const pick = button(registered ? 'Tambah lagi' : 'Pilih', () => {
+        dialog.close();
+        cameraDialog(workspace, null, ip);
+      }, registered ? '' : 'btn-primary');
+      row.append(left, pick);
+      results.append(row);
+    }
+  };
+
+  const poll = async (deadline) => {
+    if (closed) return;
+    try {
+      const st = await api(url);
+      if (closed) return;
+      if (st?.status === 'done') {
+        start.disabled = false;
+        renderHosts(st.hosts);
+        return;
+      }
+      if (st?.status === 'pending') {
+        if (Date.now() > deadline) {
+          start.disabled = false;
+          status.textContent = 'Waktu tunggu habis. Pastikan agen gedung menyala dan terhubung ke jaringan kamera.';
+          return;
+        }
+        status.textContent = `Memindai ${st.subnet} lewat agen gedung...`;
+        timer = setTimeout(() => poll(deadline), 2000);
+        return;
+      }
+      start.disabled = false;
+      status.textContent = '';
+    } catch (err) {
+      if (err instanceof Unauthorized) return;
+      start.disabled = false;
+      status.textContent = err.message;
+    }
+  };
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    results.replaceChildren();
+    start.disabled = true;
+    status.textContent = 'Mengirim permintaan pindai...';
+    try {
+      const st = await api(url, { method: 'POST', body: { subnet: input.value.trim() } });
+      if (closed) return;
+      status.textContent = `Memindai ${st.subnet} lewat agen gedung...`;
+      clearTimeout(timer);
+      timer = setTimeout(() => poll(Date.now() + 60_000), 2000);
+    } catch (err) {
+      if (err instanceof Unauthorized) return;
+      start.disabled = false;
+      status.textContent = err.message;
+    }
+  });
+
+  // Tampilkan hasil pindai terakhir bila masih tersimpan.
+  poll(Date.now() + 60_000);
 }
 
 // ---- kelompok ----

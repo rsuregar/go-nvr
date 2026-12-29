@@ -7,6 +7,30 @@ export function ezvizURLs(ip, code) {
   return { main: `${base}main/av_stream`, sub: `${base}sub/av_stream` };
 }
 
+// Ambil host/IP dari URL RTSP (memisahkan userinfo pada '@' terakhir karena kode boleh berisi '@').
+export function rtspHost(raw) {
+  if (!raw?.startsWith('rtsp://')) return '';
+  const rest = raw.slice('rtsp://'.length);
+  const hostport = rest.slice(rest.lastIndexOf('@') + 1).split(/[/?#]/, 1)[0];
+  if (!hostport) return '';
+  if (hostport.startsWith('[')) return hostport.slice(1).split(']', 1)[0];
+  return hostport.split(':', 1)[0];
+}
+
+// Menebak subnet /24 awal dari kamera IPv4 privat yang sudah ada di gedung ini.
+export function guessSubnet(cameras = []) {
+  for (const cam of cameras) {
+    const host = rtspHost(cam.rtsp_url);
+    const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/);
+    if (!m) continue;
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) {
+      return `${m[1]}.${m[2]}.${m[3]}.0/24`;
+    }
+  }
+  return '192.168.1.0/24';
+}
+
 // node hanya diketahui pengelola; penonton cukup dari tanda recording.
 export function cameraStatus(camera, node) {
   if (!camera.is_active) return { text: 'Nonaktif', tone: 'off' };

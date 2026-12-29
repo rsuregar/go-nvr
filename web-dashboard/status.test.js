@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ezvizURLs, cameraStatus, deviceName, gigabytes } from './public/status.js';
+import { ezvizURLs, rtspHost, guessSubnet, cameraStatus, deviceName, gigabytes } from './public/status.js';
 
 test('ezvizURLs menyusun alamat main dan sub tanpa mengubah kode', () => {
   assert.deepEqual(ezvizURLs(' 192.168.1.20 ', 'AB@C/D'), {
@@ -12,6 +12,15 @@ test('ezvizURLs menyusun alamat main dan sub tanpa mengubah kode', () => {
 test('ezvizURLs kosong bila IP atau kode belum diisi', () => {
   assert.equal(ezvizURLs('', 'ABC'), null);
   assert.equal(ezvizURLs('10.0.0.2', ''), null);
+});
+
+test('rtspHost dan guessSubnet membaca IP kamera dan menebak /24 privat', () => {
+  assert.equal(rtspHost('rtsp://admin:K@DE/x@192.168.10.20:554/h264/ch1/main/av_stream'), '192.168.10.20');
+  assert.equal(rtspHost('rtsp://[fd00::1]:554/ch1/main'), 'fd00::1');
+  assert.equal(rtspHost('http://192.168.10.20/'), '');
+  assert.equal(guessSubnet([{ rtsp_url: 'rtsp://admin:x@10.20.30.40:554/ch1/main' }]), '10.20.30.0/24');
+  assert.equal(guessSubnet([{ rtsp_url: 'rtsp://admin:x@8.8.8.8:554/ch1/main' }]), '192.168.1.0/24');
+  assert.equal(guessSubnet([]), '192.168.1.0/24');
 });
 
 test('cameraStatus: nonaktif, STB mati, merekam, tidak merekam', () => {
