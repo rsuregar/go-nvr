@@ -160,8 +160,10 @@ func (s *Server) buildClip(ctx context.Context, dir string, list []store.Recordi
 	if err := os.WriteFile(filepath.Join(dir, "list.txt"), []byte(concat.String()), 0o600); err != nil {
 		return "", 0, err
 	}
-	args := []string{"-nostdin", "-v", "error", "-f", "concat", "-i", "list.txt", "-c", "copy", "-movflags", "+faststart"}
-	codec, err := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v:0",
+	args := []string{"-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", "list.txt", "-c", "copy", "-movflags", "+faststart"}
+	limited, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	codec, err := exec.CommandContext(limited, "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "v:0",
 		"-show_entries", "stream=codec_name", "-of", "csv=p=0", filepath.Join(dir, first)).Output()
 	if err != nil {
 		return "", 0, fmt.Errorf("ffprobe: %w", err)
@@ -170,7 +172,7 @@ func (s *Server) buildClip(ctx context.Context, dir string, list []store.Recordi
 	if strings.TrimSpace(string(codec)) == "hevc" {
 		args = append(args, "-tag:v", "hvc1")
 	}
-	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, "out.mp4")...)
+	cmd := exec.CommandContext(limited, "ffmpeg", append(args, "out.mp4")...)
 	cmd.Dir = dir
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		return "", 0, fmt.Errorf("ffmpeg: %w: %s", err, msg)
@@ -205,8 +207,12 @@ func (s *Server) fetch(ctx context.Context, rec store.Recording, path string) er
 		return err
 	}
 	defer file.Close()
-	if _, err := io.Copy(file, res.Body); err != nil {
+	n, err := io.Copy(file, io.LimitReader(res.Body, maxSegmentSize+1))
+	if err != nil {
 		return driveError{err}
+	}
+	if n > maxSegmentSize {
+		return fmt.Errorf("file rekaman melebihi batas ukuran")
 	}
 	return file.Close()
 }

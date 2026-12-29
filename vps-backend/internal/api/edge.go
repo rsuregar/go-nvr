@@ -67,7 +67,7 @@ func (s *Server) edgeConfig(w http.ResponseWriter, r *http.Request) {
 	reply := map[string]any{"workspace": ws.Slug, "cameras": out}
 	switch {
 	case s.Cfg.LiveTunnel:
-		tunnel := map[string]string{"user": "stb", "password": s.publishToken(ws.ID), "path": ws.Slug}
+		tunnel := map[string]string{"user": "stb", "password": s.publishToken(ws), "path": ws.Slug}
 		if s.Cfg.LiveTunnelAddr != "" {
 			tunnel["address"], tunnel["cert_sha256"] = s.Cfg.LiveTunnelAddr, s.Cfg.LiveTunnelPin
 		}

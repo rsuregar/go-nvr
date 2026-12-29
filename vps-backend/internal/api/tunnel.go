@@ -7,8 +7,47 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 )
+
+type edgeTunnels struct {
+	mu    sync.Mutex
+	byWS  map[int64]map[net.Conn]struct{}
+}
+
+func (t *edgeTunnels) add(wsID int64, c net.Conn) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.byWS == nil {
+		t.byWS = map[int64]map[net.Conn]struct{}{}
+	}
+	if t.byWS[wsID] == nil {
+		t.byWS[wsID] = map[net.Conn]struct{}{}
+	}
+	t.byWS[wsID][c] = struct{}{}
+}
+
+func (t *edgeTunnels) remove(wsID int64, c net.Conn) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if m := t.byWS[wsID]; m != nil {
+		delete(m, c)
+		if len(m) == 0 {
+			delete(t.byWS, wsID)
+		}
+	}
+}
+
+func (t *edgeTunnels) closeAll(wsID int64) {
+	t.mu.Lock()
+	m := t.byWS[wsID]
+	delete(t.byWS, wsID)
+	t.mu.Unlock()
+	for c := range m {
+		_ = c.Close()
+	}
+}
 
 // edgeTunnel menyambungkan STB ke RTSP MediaMTX di mesin ini lewat pintu HTTPS yang sama,
 // sehingga tidak ada port siar yang dibuka ke internet. Namanya "websocket" supaya proxy di
@@ -43,6 +82,9 @@ func (s *Server) pipeRTSP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer conn.Close()
+	wsID := edgeWorkspace(r).ID
+	s.tunnels.add(wsID, conn)
+	defer s.tunnels.remove(wsID, conn)
 	conn.SetDeadline(time.Time{})
 	if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"); err != nil {
 		return

@@ -209,5 +209,6 @@ func (s *Server) newEdgeKey(w http.ResponseWriter, r *http.Request) {
 		failErr(w, r, err)
 		return
 	}
+	s.tunnels.closeAll(ws.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"edge_key": key})
 }

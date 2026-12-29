@@ -74,6 +74,22 @@ func TestMediaMTXAuthWithSecret(t *testing.T) {
 	ask(one.Password, "publish", "gedung-1/gerbang", "webrtc", 401)
 	ask("", "publish", "gedung-1/gerbang_h264", "rtsp", 401)
 	ask(secret, "publish", "gedung-1/gerbang_h264", "rtsp", 200)
+
+	// Rotasi edge_key harus langsung mencabut publishToken lama.
+	rot := w.do("POST", fmt.Sprintf("/api/workspaces/%d/edge-key", w.a), nil, w.as["super"])
+	if rot.Code != 200 {
+		t.Fatalf("rotasi edge_key: %d %s", rot.Code, rot.Body.String())
+	}
+	var rotated struct {
+		EdgeKey string `json:"edge_key"`
+	}
+	must(t, json.Unmarshal(rot.Body.Bytes(), &rotated))
+	ask(one.Password, "publish", "gedung-1/gerbang", "rtsp", 401)
+	newOne := tunnel(func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+rotated.EdgeKey) })
+	if newOne.Password == one.Password {
+		t.Error("publishToken tidak berubah setelah rotasi edge_key")
+	}
+	ask(newOne.Password, "publish", "gedung-1/gerbang", "rtsp", 200)
 }
 
 // MediaMTX yang minta rahasia tetap bisa ditanya server: daftar penonton dan pemutusan.

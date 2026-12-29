@@ -11,6 +11,7 @@ type Workspace struct {
 	ID                   int64
 	Slug, Name, Timezone string
 	WireGuardIP          string // kosong berarti belum boleh menyiarkan live
+	EdgeKeyHash          [32]byte
 }
 
 type Camera struct {
@@ -38,10 +39,14 @@ func duplicateWorkspace(err error) error {
 	return duplicate(err)
 }
 
-const workspaceCols = `SELECT id, slug, name, timezone, COALESCE(wireguard_ip, '') FROM workspaces `
+const workspaceCols = `SELECT id, slug, name, timezone, COALESCE(wireguard_ip, ''), edge_key_hash FROM workspaces `
 
 func scanWorkspace(r scanner) (w Workspace, err error) {
-	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone, &w.WireGuardIP)
+	var keyHash []byte
+	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone, &w.WireGuardIP, &keyHash)
+	if len(keyHash) == len(w.EdgeKeyHash) {
+		copy(w.EdgeKeyHash[:], keyHash)
+	}
 	return w, notFound(err)
 }
 

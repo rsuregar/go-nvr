@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -18,13 +21,58 @@ const (
 )
 
 // validRTSP tidak memakai url.Parse: kode kamera boleh berisi '@' dan '/'.
+// Alamat loopback, unspecified, link-local, dan localhost ditolak untuk mencegah SSRF.
 func validRTSP(u string) bool {
 	rest, ok := strings.CutPrefix(u, "rtsp://")
 	if !ok || len(u) > maxRTSPURL || strings.ContainsFunc(u, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return false
 	}
-	host, _, _ := strings.Cut(rest[strings.LastIndex(rest, "@")+1:], "/")
-	return host != "" && !strings.HasPrefix(host, ":")
+	hostport := rest[strings.LastIndex(rest, "@")+1:]
+	if i := strings.IndexAny(hostport, "/?#"); i >= 0 {
+		hostport = hostport[:i]
+	}
+	if hostport == "" {
+		return false
+	}
+	host := hostport
+	if strings.HasPrefix(hostport, "[") {
+		if strings.HasSuffix(hostport, "]") {
+			host = strings.TrimSuffix(strings.TrimPrefix(hostport, "["), "]")
+		} else {
+			var port string
+			var err error
+			host, port, err = net.SplitHostPort(hostport)
+			if err != nil || !validPort(port) {
+				return false
+			}
+		}
+	} else if strings.Contains(hostport, ":") {
+		var port string
+		var err error
+		host, port, err = net.SplitHostPort(hostport)
+		if err != nil || !validPort(port) {
+			return false
+		}
+	}
+	if host == "" {
+		return false
+	}
+	lower := strings.TrimSuffix(strings.ToLower(host), ".")
+	if lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
+		return false
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		addr = addr.Unmap()
+		if addr.IsLoopback() || addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+			return false
+		}
+	}
+	return true
+}
+
+func validPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return err == nil && n >= 1 && n <= 65535
 }
 
 // viewableCamera: kamera tanpa izin dibalas seperti tidak ada (404, bukan 403).

@@ -41,6 +41,7 @@ type Server struct {
 	pairs          pairings
 	pairStartLimit *auth.Limiter // permintaan kode TV per alamat
 	pairCodeLimit  *auth.Limiter // tebakan kode per akun
+	tunnels        edgeTunnels
 }
 
 type route struct {

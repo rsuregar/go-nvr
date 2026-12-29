@@ -151,7 +151,7 @@ func (s *Server) mediaAllowed(ctx context.Context, in mediaRequest) (bool, error
 	if err != nil {
 		return false, err
 	}
-	if s.Cfg.LiveSecret != "" && same(in.Password, s.publishToken(ws.ID)) {
+	if s.Cfg.LiveSecret != "" && same(in.Password, s.publishToken(ws)) {
 		return true, nil
 	}
 	// Lewat WireGuard: alamat STB sendiri sudah membuktikan gedungnya.

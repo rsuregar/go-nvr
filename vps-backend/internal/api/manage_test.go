@@ -122,6 +122,12 @@ func TestCameras(t *testing.T) {
 		{body("x", "n", "rtsp://10.0.0.2/a\n", ""), "invalid_rtsp_url"},
 		{body("x", "n", "rtsp://10.0.0.2/"+strings.Repeat("a", 500), ""), "invalid_rtsp_url"},
 		{body("x", "n", rtsp, "ftp://x"), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://127.0.0.1:554/ch1/main", ""), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://[::1]:554/ch1/main", ""), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://localhost:554/ch1/main", ""), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://169.254.169.254/latest/meta-data", ""), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://0.0.0.0:554/ch1/main", ""), "invalid_rtsp_url"},
+		{body("x", "n", "rtsp://192.168.1.20:99999/ch1/main", ""), "invalid_rtsp_url"},
 	} {
 		w.want(w.do("POST", url, bad.body, admin), 400, fmt.Sprintf(`{"error":"%s"}`, bad.kind))
 	}
