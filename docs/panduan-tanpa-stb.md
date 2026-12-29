@@ -27,6 +27,15 @@ Hubungkan router gedung (Ruijie Reyee RG-EG / MikroTik / OpenWrt / Linux) ke VPS
 
 #### 1) Di VPS (WireGuard Server)
 
+Buat pasangan kunci di VPS (sekali saja):
+
+```bash
+sudo apt-get update && sudo apt-get install -y wireguard
+umask 077
+wg genkey | tee /etc/wireguard/vps.key | wg pubkey > /etc/wireguard/vps.pub
+cat /etc/wireguard/vps.pub   # salin kunci publik ini untuk diisi di Ruijie
+```
+
 Contoh potongan di `/etc/wireguard/wg0.conf` pada VPS (lihat juga `deploy/wireguard/vps-wg0.conf.example`):
 
 ```ini
@@ -46,21 +55,32 @@ PublicKey = KUNCI_PUBLIK_RUIJIE_GEDUNG_2
 AllowedIPs = 10.10.0.12/32, 192.168.20.0/24
 ```
 
-Pastikan port UDP `51820` terbuka di firewall VPS.
+Pastikan port UDP `51820` terbuka di firewall VPS, lalu nyalakan:
+
+```bash
+sudo chmod 600 /etc/wireguard/wg0.conf
+sudo systemctl enable --now wg-quick@wg0
+sudo wg show
+```
 
 #### 2) Di Ruijie Reyee Gateway (ReyeeOS 2.340+)
 
-Seri Ruijie Reyee RG-EG dengan firmware **ReyeeOS 2.340 ke atas** sudah mendukung **WireGuard VPN** langsung melalui **eWeb** (direkomendasikan lewat eWeb perangkat, bukan hanya Cloud). Cara ini tetap jalan meski internet sekolah memakai IP dinamis atau di belakang CGNAT.
+Seri Ruijie Reyee RG-EG dengan firmware **ReyeeOS 2.340 ke atas** sudah mendukung **WireGuard VPN** langsung melalui **eWeb**.
 
-1. Masuk ke eWeb Ruijie, buka **VPN > WireGuard VPN > WireGuard VPN Client**.
+> **Tidak harus di jaringan lokal:** Jika gateway sudah terhubung ke **Ruijie Cloud**, Anda bisa membuka **eWeb** secara jarak jauh dari **Ruijie Cloud → pilih proyek/gedung → Gateway → tombol eWeb / Web**. (Yang perlu dari LAN biasanya hanya setup awal RTSP pada aplikasi kamera EZVIZ lewat `LAN Live View`.)
+
+Cara ini tetap jalan meski internet sekolah memakai IP dinamis atau di belakang CGNAT.
+
+1. Buka eWeb Ruijie (lokal atau remote via Ruijie Cloud), masuk ke **VPN > WireGuard VPN > WireGuard VPN Client**.
 2. Isi parameter berikut:
    - **Interface Address:** `10.10.0.11/32` (unik per gedung)
-   - **Peer Public Key:** kunci publik VPS
+   - **Peer Public Key:** isi dengan isi file `/etc/wireguard/vps.pub` dari VPS
    - **Endpoint:** `IP_PUBLIK_VPS:51820` (atau `domain-vps:51820`)
    - **AllowedIPs / Server Subnet:** `10.10.0.1/32` *(jangan isi `0.0.0.0/0`, supaya trafik internet sekolah tidak ikut lewat VPS)*
    - **Persistent Keepalive:** `25`
-3. Pastikan routing/akses dari tunnel ke VLAN kamera diizinkan, dan IP tiap kamera dikunci dengan **DHCP Reservation** di Ruijie.
-4. Jika firmware masih di bawah **ReyeeOS 2.340**, perbarui firmware terlebih dahulu agar menu WireGuard tersedia.
+3. Salin **Public Key** dari Ruijie, lalu masukkan ke `[Peer]` di `/etc/wireguard/wg0.conf` pada VPS (jalankan `sudo systemctl restart wg-quick@wg0`).
+4. Pastikan routing/akses dari tunnel ke VLAN kamera diizinkan, dan IP tiap kamera dikunci dengan **DHCP Reservation** di Ruijie.
+5. Jika firmware masih di bawah **ReyeeOS 2.340**, perbarui firmware terlebih dahulu agar menu WireGuard tersedia.
 
 Dengan cara ini kamera tetap privat di LAN dan VPS bisa mengakses `rtsp://admin:KODE@192.168.10.20:554/ch1/main`.
 
@@ -130,3 +150,19 @@ sudo journalctl -u cctv-agent -f
 ```
 
 Pastikan status gedung dan kamera muncul normal di menu **Kelola** / halaman utama web dashboard.
+
+---
+
+## 5. Checklist Lanjut di Laptop
+
+- [ ] Buka **Ruijie Cloud** → pilih proyek/gedung → klik **Gateway** → buka **eWeb** secara remote.
+- [ ] Cek versi **ReyeeOS** (harus **2.340+**; update jika masih di bawah).
+- [ ] Catat subnet LAN/VLAN kamera tiap gedung (pastikan tidak bentrok antar gedung).
+- [ ] Siapkan WireGuard Server di VPS (`/etc/wireguard/wg0.conf`, UDP `51820`).
+- [ ] Isi **WireGuard VPN Client** di Ruijie eWeb (`AllowedIPs = 10.10.0.1/32`, `Persistent Keepalive = 25`), lalu salin *Public Key* Ruijie ke VPS.
+- [ ] Pastikan RTSP aktif di kamera, *Image Encryption* mati, sub-stream H.264, dan IP kamera dikunci (*DHCP Reservation*).
+- [ ] Uji salah satu kamera dari VPS dengan `cctv-agent probe`.
+- [ ] Pasang agen di VPS dengan `sudo deploy/pasang-agen-vps.sh /var/lib/cctv-agent` dan pantau `sudo journalctl -u cctv-agent -f`.
+
+> **Catatan keamanan:** Jika berbagi screenshot eWeb atau output konfigurasi saat troubleshooting, sembunyikan **password admin**, **Private Key WireGuard**, dan **kode verifikasi kamera**.
+
