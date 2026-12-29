@@ -13,6 +13,6 @@ done
 cp -R web-dashboard/public "$out/web"
 cp database/schema.sql "$out/database/"
 cp -R deploy "$out/deploy"
-cp docs/panduan-pasang.md docs/panduan-stb.md docs/panduan-google-drive.md "$out/"
+cp docs/panduan-pasang.md docs/panduan-stb.md docs/panduan-tanpa-stb.md docs/panduan-google-drive.md "$out/"
 COPYFILE_DISABLE=1 tar --exclude=.claude -czf dist/cctv-rilis.tar.gz -C dist cctv-rilis
 echo "Jadi: dist/cctv-rilis.tar.gz"

@@ -1,0 +1,19 @@
+[Unit]
+Description=Agen NETRA langsung di VPS (tanpa STB)
+After=network-online.target cctv-server.service
+Wants=network-online.target
+
+[Service]
+User=cctv-agent
+Group=cctv-agent
+ExecStart=/opt/cctv/cctv-agent -config /etc/cctv-agent/config.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=@DATA@
+
+[Install]
+WantedBy=multi-user.target
