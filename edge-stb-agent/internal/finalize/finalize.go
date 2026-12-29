@@ -32,9 +32,12 @@ type Meta struct {
 	TimeUncertain bool `json:"time_uncertain,omitempty"`
 }
 
+const defaultCmdTimeout = 2 * time.Minute
+
 type Finalizer struct {
 	FFmpeg, FFprobe, RecDir, OutboxDir, BadDir string
 	Grace                                      time.Duration // nol berarti 60 detik
+	CmdTimeout                                 time.Duration // nol berarti defaultCmdTimeout
 	IsActive                                   func(runDir string) bool
 
 	once   sync.Once
@@ -170,7 +173,7 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 	if video == "hevc" {
 		args = append(args, "-tag:v", "hvc1") // Safari dan iOS
 	}
-	if err := run(ctx, nil, f.FFmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", tmp)...); err != nil {
+	if err := f.run(ctx, nil, f.FFmpeg, append(args, "-movflags", "+faststart", "-f", "mp4", tmp)...); err != nil {
 		return err
 	}
 	_, duration, err := f.probe(ctx, tmp)
@@ -209,7 +212,7 @@ func (f *Finalizer) process(ctx context.Context, cameraID int64, src string) err
 // probe mengembalikan codec video dan durasi dalam milidetik.
 func (f *Finalizer) probe(ctx context.Context, file string) (video string, ms int64, err error) {
 	var out strings.Builder
-	err = run(ctx, &out, f.FFprobe, "-v", "error", "-show_entries",
+	err = f.run(ctx, &out, f.FFprobe, "-v", "error", "-show_entries",
 		"stream=codec_type,codec_name:format=duration", "-of", "json", file)
 	if err != nil {
 		return "", 0, err
@@ -239,8 +242,14 @@ func (f *Finalizer) probe(ctx context.Context, file string) (video string, ms in
 // Gangguan mesin: file sumber harus tetap di tempat dan dicoba lagi.
 var environmentErrors = []string{"No space left on device", "Read-only file system", "Disk quota exceeded", "Permission denied"}
 
-func run(ctx context.Context, stdout io.Writer, name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
+func (f *Finalizer) run(ctx context.Context, stdout io.Writer, name string, args ...string) error {
+	timeout := f.CmdTimeout
+	if timeout <= 0 {
+		timeout = defaultCmdTimeout
+	}
+	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(cmdCtx, name, args...)
 	var stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = stdout, &stderr
 	cmd.WaitDelay = 5 * time.Second
@@ -250,6 +259,9 @@ func run(ctx context.Context, stdout io.Writer, name string, args ...string) err
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if cmdCtx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("%s: waktu habis: %w", filepath.Base(name), context.DeadlineExceeded)
 	}
 	msg := strings.TrimSpace(stderr.String())
 	var exit *exec.ExitError

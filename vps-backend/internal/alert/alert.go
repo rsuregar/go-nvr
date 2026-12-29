@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	nodeSilent    = 150 * time.Second // STB mengirim heartbeat tiap 60 detik
-	cameraSilent  = 10 * time.Minute
-	queuePerCam   = 12 // sekitar satu jam segmen per kamera
-	maxErrorShown = 120
-	maxMessage    = 4000 // batas Telegram 4096
+	nodeSilent     = 150 * time.Second // STB mengirim heartbeat tiap 60 detik
+	cameraSilent   = 10 * time.Minute
+	driveDownAfter = 15 * time.Minute
+	queuePerCam    = 12 // sekitar satu jam segmen per kamera
+	maxErrorShown  = 120
+	maxMessage     = 4000 // batas Telegram 4096
 )
 
 type Job struct {
@@ -238,8 +239,21 @@ func (r *round) storage(ctx context.Context) error {
 	limit, usage, err := r.j.Drive.Quota(ctx)
 	rejected := drive.IsAuth(err)
 	if err != nil && !rejected {
-		return nil // galat sesaat; retensi mencatatnya
+		since, seen := r.marks[store.AlertKey{Kind: "drive-err-at", Subject: 0}]
+		if !seen {
+			return r.j.Store.SetAlert(ctx, store.AlertKey{Kind: "drive-err-at", Subject: 0}, 0, r.now)
+		}
+		if r.now.Sub(since.At) >= driveDownAfter {
+			r.toggle("drive-down", 0, true,
+				"🔴 Google Drive tidak bisa dihubungi lebih dari 15 menit. Periksa koneksi server atau status Google Drive.",
+				"")
+		}
+		return nil
 	}
+	if r.on("drive-err-at", 0) {
+		r.clear("drive-err-at", 0)
+	}
+	r.toggle("drive-down", 0, false, "", "🟢 Google Drive bisa dihubungi lagi.")
 	r.toggle("drive-token", 0, rejected,
 		"🔴 Google Drive menolak token: rekaman tidak bisa diunggah. Jalankan drive-login lagi di server, lalu mulai ulang server.",
 		"🟢 Google Drive bisa dipakai lagi.")

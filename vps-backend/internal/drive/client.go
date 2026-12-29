@@ -13,12 +13,17 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
 	apiBase    = "https://www.googleapis.com/drive/v3"
 	uploadBase = "https://www.googleapis.com/upload/drive/v3"
 	folderType = "application/vnd.google-apps.folder"
+
+	maxAttempts    = 3
+	retryBaseDelay = 200 * time.Millisecond
+	retryMaxDelay  = 3 * time.Second
 )
 
 var ErrNotFound = errors.New("drive: not found")
@@ -206,24 +211,67 @@ func (c *Client) call(ctx context.Context, method, url string, body, out any) er
 }
 
 // send mengubah status gagal menjadi error yang memuat potongan balasan Drive.
+// Status sementara (429 dan 5xx) dicoba ulang dengan backoff dan menghormati Retry-After.
 func (c *Client) send(req *http.Request) (*http.Response, error) {
-	res, err := c.HTTP.Do(req)
-	if err != nil {
+	for attempt := range maxAttempts {
+		out := req
+		if attempt > 0 {
+			out = req.Clone(req.Context())
+			if req.GetBody != nil {
+				body, err := req.GetBody()
+				if err != nil {
+					return nil, err
+				}
+				out.Body = body
+			}
+		}
+		res, err := c.HTTP.Do(out)
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode < 300 || res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+			return res, nil
+		}
+		if attempt+1 < maxAttempts && retryable(req.Method, res.StatusCode) {
+			wait := retryDelay(attempt, res.Header.Get("Retry-After"))
+			drain(res)
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(wait):
+				continue
+			}
+		}
+		defer drain(res)
+		if res.StatusCode == http.StatusNotFound {
+			return nil, ErrNotFound
+		}
+		msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
+		err = fmt.Errorf("drive: %s %s: %d %s", req.Method, req.URL.Path, res.StatusCode, bytes.TrimSpace(msg))
+		if res.StatusCode == http.StatusUnauthorized {
+			err = fmt.Errorf("%w: %w", ErrAuth, err)
+		}
 		return nil, err
 	}
-	if res.StatusCode < 300 || res.StatusCode == http.StatusRequestedRangeNotSatisfiable {
-		return res, nil
+	return nil, errors.New("drive: percobaan habis")
+}
+
+func retryable(method string, code int) bool {
+	switch code {
+	case http.StatusTooManyRequests, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	case http.StatusInternalServerError:
+		return method == http.MethodGet || method == http.MethodHead || method == http.MethodDelete
+	default:
+		return false
 	}
-	defer drain(res)
-	if res.StatusCode == http.StatusNotFound {
-		return nil, ErrNotFound
+}
+
+func retryDelay(attempt int, header string) time.Duration {
+	if secs, err := strconv.Atoi(strings.TrimSpace(header)); err == nil && secs > 0 {
+		return min(time.Duration(secs)*time.Second, retryMaxDelay)
 	}
-	msg, _ := io.ReadAll(io.LimitReader(res.Body, 512))
-	err = fmt.Errorf("drive: %s %s: %d %s", req.Method, req.URL.Path, res.StatusCode, bytes.TrimSpace(msg))
-	if res.StatusCode == http.StatusUnauthorized {
-		err = fmt.Errorf("%w: %w", ErrAuth, err)
-	}
-	return nil, err
+	return min(retryBaseDelay<<attempt, retryMaxDelay)
 }
 
 func drain(res *http.Response) {

@@ -143,3 +143,48 @@ func TestCheckReportsRejectedUpload(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestRetriesTransientErrors(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		switch calls {
+		case 1:
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+		case 2:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"ids":["abc123"]}`)
+		}
+	}))
+	defer srv.Close()
+
+	c := &drive.Client{HTTP: srv.Client(), APIBase: srv.URL, UploadBase: srv.URL}
+	id, err := c.NewID(ctx)
+	must(t, err)
+	if id != "abc123" || calls != 3 {
+		t.Fatalf("id=%q calls=%d, want abc123 and 3", id, calls)
+	}
+
+	// Non-idempotent POST must not retry on 500.
+	var postCalls int
+	postSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			postCalls++
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"files":[]}`)
+	}))
+	defer postSrv.Close()
+	c2 := &drive.Client{HTTP: postSrv.Client(), APIBase: postSrv.URL, UploadBase: postSrv.URL}
+	if _, err := c2.EnsureFolder(ctx, "NETRA", ""); err == nil {
+		t.Fatal("expected error for POST 500")
+	}
+	if postCalls != 1 {
+		t.Fatalf("POST 500 retried %d times, want 1", postCalls)
+	}
+}

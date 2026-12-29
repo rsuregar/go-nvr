@@ -200,6 +200,21 @@ func TestDriveTokenRejected(t *testing.T) {
 	r.run("pulih", "Drive bisa dipakai lagi")
 }
 
+func TestDriveProlongedOutage(t *testing.T) {
+	r := newRig(t)
+	r.fake.Fail(500)
+	r.run("galat pertama dicatat tanpa pesan")
+	r.pass(14 * time.Minute)
+	r.run("belum 15 menit tetap diam")
+	r.pass(time.Minute)
+	r.run("lewat 15 menit diberi tahu", "Google Drive tidak bisa dihubungi lebih dari 15 menit")
+	r.pass(10 * time.Minute)
+	r.run("sekali saja selama masih mati")
+	r.fake.Fail(0)
+	r.run("pulih", "Google Drive bisa dihubungi lagi")
+	r.run("tidak diulang")
+}
+
 func TestTelegram(t *testing.T) {
 	var got string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
