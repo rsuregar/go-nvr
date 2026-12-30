@@ -149,7 +149,7 @@ function iconButton(paths, label, onClick, className = '') {
 
 function createTile(camera) {
   const label = `${camera.workspace.name} / ${camera.name}`;
-  const el = element('div', 'group @container panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl data-selected:ring-2 data-selected:ring-accent');
+  const el = element('div', 'group @container panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-line/80 transition-colors duration-150 data-selected:border-accent data-selected:ring-2 data-selected:ring-accent');
   el.dataset.cameraId = String(camera.id);
   const head = element('div', 'flex h-[38px] min-w-0 shrink-0 items-center gap-1.5 pr-1 pl-2.5 in-data-compact:h-8');
   const status = dot('good');
@@ -171,7 +171,7 @@ function createTile(camera) {
   const badge = element('span', 'absolute top-2 right-2 flex items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 text-[11px] @max-[10rem]:hidden');
   badge.append(element('span', 'size-[7px] rounded-full bg-[#ff4d4d]'), 'Live');
   badge.hidden = true;
-  const clock = element('span', 'absolute bottom-1.5 left-2 rounded bg-black/70 px-1.5 font-mono text-[11px] tabular-nums @max-[10rem]:hidden');
+  const clock = element('span', 'pointer-events-none absolute right-2 bottom-1.5 rounded bg-black/70 px-1.5 font-mono text-[11px] tabular-nums @max-[10rem]:hidden');
   const message = element('p', 'pointer-events-none absolute inset-0 grid place-items-center p-3 text-center text-xs text-soft empty:hidden @max-[10rem]:p-1');
   message.setAttribute('role', 'status');
   screen.append(video, badge, clock, message);
@@ -229,8 +229,9 @@ function render() {
   } else {
     box.style.gridTemplateRows = '';
     box.style.gridAutoRows = 'max-content';
-    box.style.gap = state.size <= 4 ? '16px' : '12px';
-    box.style.padding = '4px'; // ruang agar ring fokus 2px tidak terpotong overflow
+    box.style.gap = state.size <= 4 ? '16px' : '14px';
+    box.style.padding = '8px 6px 12px'; // ruang aman agar border & ring fokus atas/bawah/samping tidak terpotong
+    box.style.scrollPadding = '10px 6px 14px';
     box.style.alignContent = 'start';
     box.style.overflowY = 'auto';
   }

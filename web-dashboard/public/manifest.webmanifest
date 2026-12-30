@@ -1,0 +1,19 @@
+{
+  "name": "NETRA CCTV",
+  "short_name": "NETRA",
+  "description": "Pantau kamera CCTV Al Akhyar secara langsung.",
+  "start_url": "./#pantau",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1216",
+  "theme_color": "#0f1216",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

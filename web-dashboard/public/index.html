@@ -2,10 +2,16 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1216">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="NETRA">
   <title>NETRA</title>
   <link rel="icon" href="favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="apple-touch-icon" href="favicon.svg">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body class="min-h-screen bg-night font-sans text-[13px] text-text">
 
@@ -61,10 +67,10 @@
   </main>
 
   <div id="app" hidden>
-    <header class="flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 px-3 py-2 sm:px-5">
+    <header class="safe-header flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 pb-2">
       <strong class="flex items-center gap-2.5 text-lg"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C5 7.6 8.3 5.4 12 5.4S19 7.6 21.5 12C19 16.4 15.7 18.6 12 18.6S5 16.4 2.5 12Z"></path><circle cx="12" cy="12" r="3.6" fill="#fff" stroke="none"></circle><circle cx="13.3" cy="10.7" r="1.2" fill="#2f6bef" stroke="none"></circle></svg></span>NETRA</strong>
       <button id="menu" type="button" class="btn md:hidden" aria-controls="sidebar" aria-expanded="false">Kamera</button>
-      <nav aria-label="Halaman" class="order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:border-l sm:border-line sm:pl-4">
+      <nav aria-label="Halaman" class="no-scrollbar order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:border-l sm:border-line sm:pl-4">
         <a href="#pantau" class="tab page-link">Pantau</a>
         <a href="#multi" class="tab page-link">Multikamera</a>
         <a href="#rekaman" class="tab page-link">Rekaman</a>
@@ -86,7 +92,7 @@
       </details>
     </header>
 
-    <div id="watch" class="flex flex-col gap-3 px-3 pb-3 md:h-[calc(100dvh-4rem)] md:min-h-[656px] md:flex-row">
+    <div id="watch" class="safe-main flex flex-col gap-3 md:h-[calc(100dvh-4rem)] md:min-h-[656px] md:flex-row">
       <aside id="sidebar" aria-label="Daftar kamera" class="panel hidden max-h-[60dvh] shrink-0 flex-col overflow-auto p-3 max-md:data-open:flex md:flex md:max-h-none md:w-60">
         <div class="mb-2 flex items-center justify-between gap-2">
           <strong class="text-sm">Kamera</strong><span id="tree-count" class="text-muted"></span>
@@ -95,19 +101,19 @@
         <nav id="tree"></nav>
       </aside>
 
-      <section id="page-pantau" aria-label="Siaran langsung" class="flex min-w-0 flex-1 flex-col gap-2.5" hidden>
+      <section id="page-pantau" aria-label="Siaran langsung" class="flex min-h-0 min-w-0 flex-1 flex-col gap-3" hidden>
         <h1 id="live-title" class="sr-only">Pantau kamera</h1>
-        <div class="flex flex-wrap items-center gap-2">
-          <div id="live-scopes" role="group" aria-label="Gedung atau kelompok" class="flex flex-wrap gap-1.5"></div>
+        <div class="flex flex-wrap items-center gap-2 pb-1">
+          <div id="live-scopes" role="group" aria-label="Gedung atau kelompok" class="no-scrollbar flex max-w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto py-0.5 sm:flex-wrap sm:overflow-visible"></div>
           <button id="live-back" type="button" class="btn" hidden>Kembali ke kisi</button>
-          <span id="live-message" role="status" class="ml-auto text-muted"></span>
-          <label class="flex items-center gap-1.5 text-muted">Matikan setelah
-            <select id="live-idle-after" class="field h-[34px] w-auto rounded-[9px] px-2"></select>
+          <span id="live-message" role="status" class="text-xs text-muted sm:ml-auto"></span>
+          <label class="flex items-center gap-1.5 text-xs text-muted max-sm:hidden">Matikan setelah
+            <select id="live-idle-after" class="field h-9 w-auto rounded-[9px] px-2 text-xs"></select>
           </label>
-          <button id="live-full" type="button" class="btn">Layar penuh</button>
+          <button id="live-full" type="button" class="btn max-sm:ml-auto">Layar penuh</button>
         </div>
-        <div id="live-stage" class="flex h-[60dvh] min-h-[320px] flex-col bg-night md:h-auto md:flex-1">
-          <div id="live-grid" class="grid min-h-0 flex-1 touch-pan-y gap-2 select-none"></div>
+        <div id="live-stage" class="flex min-h-[260px] flex-1 flex-col bg-night md:min-h-0">
+          <div id="live-grid" role="region" aria-label="Kisi siaran kamera" class="grid min-h-0 flex-1 touch-pan-y select-none"></div>
           <div id="live-idle" class="panel grid flex-1 place-content-center justify-items-center gap-3 p-4 text-center" hidden>
             <p id="live-idle-text"></p>
             <button id="live-resume" type="button" class="btn-primary">Lanjut menonton</button>
@@ -181,8 +187,8 @@
       </section>
     </div>
 
-    <div id="manage" class="flex flex-col items-stretch gap-3 px-3 pb-6 text-sm md:flex-row md:items-start" hidden>
-      <nav id="manage-menu" aria-label="Bagian" class="panel flex shrink-0 gap-1 overflow-x-auto p-2.5 md:w-52 md:flex-col">
+    <div id="manage" class="safe-manage flex flex-col items-stretch gap-3 text-sm md:flex-row md:items-start" hidden>
+      <nav id="manage-menu" aria-label="Bagian" class="panel no-scrollbar flex shrink-0 gap-1 overflow-x-auto p-2.5 md:w-52 md:flex-col">
         <a href="#kelola" class="row page-link">Gedung &amp; kamera</a>
         <a id="groups-link" href="#kelompok" class="row page-link" hidden>Kelompok</a>
         <a href="#bagikan" class="row page-link">Bagikan akses</a>
