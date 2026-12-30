@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/discover"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/finalize"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/recorder"
 	"github.com/rsuregar/go-nvr/edge-stb-agent/internal/status"
@@ -81,13 +82,24 @@ func (c *Client) Live(ctx context.Context) ([]int64, error) {
 	return out.Cameras, err
 }
 
-// ScanTask menanyakan apakah ada permintaan pindai jaringan kamera untuk gedung ini.
-func (c *Client) ScanTask(ctx context.Context) (string, error) {
-	var out struct {
-		Subnet string `json:"subnet"`
-	}
+// ScanJob adalah tugas pindai jaringan dari server (mode "subnet" atau "isapi").
+type ScanJob struct {
+	Mode     string `json:"mode"`
+	Subnet   string `json:"subnet"`
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// ScanTask menanyakan apakah ada permintaan pindai kamera untuk gedung ini.
+func (c *Client) ScanTask(ctx context.Context) (ScanJob, error) {
+	var out ScanJob
 	err := c.call(ctx, "GET", "/api/edge/scan", nil, &out)
-	return out.Subnet, err
+	if err == nil && out.Mode == "" && out.Subnet != "" {
+		out.Mode = "subnet"
+	}
+	return out, err
 }
 
 // ReportScan mengirim daftar IP kamera yang membuka port RTSP.
@@ -95,7 +107,24 @@ func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string) 
 	if hosts == nil {
 		hosts = []string{}
 	}
-	return c.call(ctx, "POST", "/api/edge/scan", map[string]any{"subnet": subnet, "hosts": hosts}, nil)
+	return c.call(ctx, "POST", "/api/edge/scan", map[string]any{"mode": "subnet", "subnet": subnet, "hosts": hosts}, nil)
+}
+
+// ReportISAPI mengirim hasil penemuan channel Hikvision ISAPI (tanpa kredensial).
+func (c *Client) ReportISAPI(ctx context.Context, host string, res discover.ISAPIResult, scanErr string) error {
+	if res.Channels == nil {
+		res.Channels = []discover.Channel{}
+	}
+	body := map[string]any{
+		"mode":        "isapi",
+		"host":        host,
+		"device_name": res.DeviceName,
+		"channels":    res.Channels,
+	}
+	if scanErr != "" {
+		body["error"] = scanErr
+	}
+	return c.call(ctx, "POST", "/api/edge/scan", body, nil)
 }
 
 func (c *Client) Heartbeat(ctx context.Context, r status.Report) error {

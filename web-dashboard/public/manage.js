@@ -1,6 +1,6 @@
 // Halaman Kelola: gedung dan kamera, kelompok, bagikan akses, akun user.
 import { $, api, element, button, dot, formDialog, showDialog, showSecret, Unauthorized } from './ui.js';
-import { ezvizURLs, cameraStatus, gigabytes } from './status.js';
+import { ezvizURLs, hikvisionURLs, slugifyCode, rtspHost, guessSubnet, cameraStatus, gigabytes } from './status.js';
 import { deviceList } from './devices.js';
 import { shareTargets, shareRows, roleText, grantScopes, userGroups } from './access.js';
 import { suggestGroups, suggestBuildings } from './presets.js';
@@ -249,14 +249,14 @@ function cameraRow(workspace, camera) {
   return row;
 }
 
-function cameraDialog(workspace, camera, initialIP = '') {
+function cameraDialog(workspace, camera, prefill = {}) {
   const fields = [
-    { name: 'name', label: 'Nama kamera', value: camera?.name, required: true },
-    ...(camera ? [] : [{ name: 'code', label: 'Kode kamera', required: true, hint: 'Huruf kecil, angka, tanda hubung. Tidak bisa diubah.' }]),
-    { name: 'ip', label: 'IP kamera (EZVIZ)', value: camera ? '' : initialIP },
+    { name: 'name', label: 'Nama kamera', value: camera?.name ?? prefill.name, required: true },
+    ...(camera ? [] : [{ name: 'code', label: 'Kode kamera', value: prefill.code, required: true, hint: 'Huruf kecil, angka, tanda hubung. Tidak bisa diubah.' }]),
+    { name: 'ip', label: 'IP kamera (EZVIZ)', value: camera ? '' : (prefill.ip ?? '') },
     { name: 'verify', label: 'Kode verifikasi (di stiker kamera)', type: 'password', hint: 'Alamat video utama dan kedua tersusun sendiri dari IP dan kode ini.' },
-    { name: 'rtsp_url', label: 'URL utama', value: camera?.rtsp_url, advanced: true },
-    { name: 'rtsp_sub_url', label: 'URL kedua (untuk live)', value: camera?.rtsp_sub_url, advanced: true },
+    { name: 'rtsp_url', label: 'URL utama', value: camera?.rtsp_url ?? prefill.rtsp_url, advanced: true },
+    { name: 'rtsp_sub_url', label: 'URL kedua (untuk live)', value: camera?.rtsp_sub_url ?? prefill.rtsp_sub_url, advanced: true },
   ];
   formDialog(camera ? 'Ubah kamera' : `Kamera baru di ${workspace.name}`, fields, ({ ip, verify, ...values }) => {
     // Kolom URL bisa tersembunyi, jadi kekurangannya dijelaskan di sini, bukan lewat validasi browser.
@@ -264,7 +264,7 @@ function cameraDialog(workspace, camera, initialIP = '') {
     return camera ? save(`/api/cameras/${camera.id}`, 'PATCH', values) : save(`/api/workspaces/${workspace.id}/cameras`, 'POST', values);
   }, {
     action: camera ? 'Simpan' : 'Tambah',
-    openAdvanced: !!camera,
+    openAdvanced: !!camera || !!prefill.openAdvanced,
     onInput(form, changed) {
       if (changed !== 'ip' && changed !== 'verify') return;
       const urls = ezvizURLs(form.elements.ip.value, form.elements.verify.value);
@@ -277,30 +277,84 @@ function cameraDialog(workspace, camera, initialIP = '') {
 
 function scanDialog(workspace, existingCameras = []) {
   const url = `/api/workspaces/${workspace.id}/scan`;
-  const known = new Set(existingCameras.map((c) => rtspHost(c.rtsp_url)).filter(Boolean));
+  const knownHosts = new Set(existingCameras.map((c) => rtspHost(c.rtsp_url)).filter(Boolean));
+  const knownPaths = new Set(existingCameras.map((c) => `${rtspHost(c.rtsp_url)}|${String(c.rtsp_url ?? '').split('/Streaming/Channels/')[1] ?? ''}`));
   const form = element('form', 'flex flex-col gap-3 text-sm');
-  const note = element('p', 'text-xs text-muted', 'Memindai port RTSP (554) lewat agen gedung. Hanya menerima subnet IPv4 privat /24 sampai /32.');
-  const input = element('input', 'field');
-  input.name = 'subnet';
-  input.value = guessSubnet(existingCameras);
-  input.placeholder = '192.168.10.0/24';
-  input.required = true;
-  const label = element('label', 'flex flex-col gap-1.5 font-semibold');
-  label.append('Subnet kamera (CIDR)', input);
+
+  let mode = 'subnet';
+  let lastISAPI = { host: '', user: '', pass: '' };
+  const tabs = element('div', 'flex flex-wrap gap-2');
+  const subnetTab = element('button', 'btn-primary', 'Scan subnet (554)');
+  subnetTab.type = 'button';
+  const isapiTab = element('button', 'btn', 'NVR Hikvision (ISAPI)');
+  isapiTab.type = 'button';
+  tabs.append(subnetTab, isapiTab);
+
+  const subnetBox = element('div', 'flex flex-col gap-2');
+  subnetBox.append(element('p', 'text-xs text-muted', 'Memindai port RTSP (554) lewat agen gedung. Hanya menerima subnet IPv4 privat /24 sampai /32.'));
+  const subnetInput = element('input', 'field');
+  subnetInput.name = 'subnet';
+  subnetInput.value = guessSubnet(existingCameras);
+  subnetInput.placeholder = '192.168.10.0/24';
+  const subnetLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
+  subnetLabel.append('Subnet kamera (CIDR)', subnetInput);
+  subnetBox.append(subnetLabel);
+
+  const isapiBox = element('div', 'flex flex-col gap-2');
+  isapiBox.hidden = true;
+  isapiBox.append(element('p', 'text-xs text-muted', 'Mengambil daftar channel & nama kamera dari NVR Hikvision lewat HTTP ISAPI (Digest Auth) melalui agen gedung. Kata sandi tidak disimpan di server.'));
+  const hostInput = element('input', 'field');
+  hostInput.name = 'host';
+  hostInput.placeholder = '192.168.10.2';
+  const hostLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
+  hostLabel.append('IP NVR / kamera (IPv4 privat)', hostInput);
+  const portInput = element('input', 'field');
+  portInput.name = 'port';
+  portInput.type = 'number';
+  portInput.value = '80';
+  portInput.min = '1';
+  portInput.max = '65535';
+  const portLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
+  portLabel.append('Port HTTP ISAPI', portInput);
+  const userInput = element('input', 'field');
+  userInput.name = 'user';
+  userInput.value = 'admin';
+  const userLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
+  userLabel.append('Username', userInput);
+  const passInput = element('input', 'field');
+  passInput.name = 'password';
+  passInput.type = 'password';
+  const passLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
+  passLabel.append('Password', passInput);
+  isapiBox.append(hostLabel, portLabel, userLabel, passLabel);
+
   const start = element('button', 'btn-primary', 'Mulai pindai');
   start.type = 'submit';
   const actions = element('div', 'flex');
   actions.append(start);
   const status = element('p', 'text-sm text-muted', '');
   const results = element('div', 'flex max-h-[40dvh] flex-col gap-1.5 overflow-auto');
-  form.append(note, label, actions, status, results);
+  form.append(tabs, subnetBox, isapiBox, actions, status, results);
   const dialog = showDialog(`Pindai kamera di ${workspace.name}`, form);
+
+  const setMode = (next) => {
+    mode = next;
+    subnetBox.hidden = mode !== 'subnet';
+    isapiBox.hidden = mode !== 'isapi';
+    subnetTab.className = mode === 'subnet' ? 'btn-primary' : 'btn';
+    isapiTab.className = mode === 'isapi' ? 'btn-primary' : 'btn';
+    results.replaceChildren();
+    status.textContent = '';
+  };
+  subnetTab.addEventListener('click', () => setMode('subnet'));
+  isapiTab.addEventListener('click', () => setMode('isapi'));
 
   let timer;
   let closed = false;
   dialog.addEventListener('close', () => {
     closed = true;
     clearTimeout(timer);
+    lastISAPI = { host: '', user: '', pass: '' };
   });
 
   const renderHosts = (hosts = []) => {
@@ -311,14 +365,50 @@ function scanDialog(workspace, existingCameras = []) {
     }
     status.textContent = `Ditemukan ${hosts.length} perangkat.`;
     for (const ip of hosts) {
-      const registered = known.has(ip);
+      const registered = knownHosts.has(ip);
       const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
       const left = element('div', 'flex items-center gap-2');
       left.append(element('span', 'font-mono text-sm', ip),
         element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru'));
       const pick = button(registered ? 'Tambah lagi' : 'Pilih', () => {
         dialog.close();
-        cameraDialog(workspace, null, ip);
+        cameraDialog(workspace, null, { ip });
+      }, registered ? '' : 'btn-primary');
+      row.append(left, pick);
+      results.append(row);
+    }
+  };
+
+  const renderChannels = (st) => {
+    results.replaceChildren();
+    const channels = st.channels ?? [];
+    if (!channels.length) {
+      status.textContent = 'Tidak ada channel kamera yang ditemukan.';
+      return;
+    }
+    const label = st.device_name ? `${st.device_name} (${st.host})` : st.host;
+    status.textContent = `Ditemukan ${channels.length} channel di ${label}.`;
+    for (const ch of channels) {
+      const registered = knownPaths.has(`${st.host}|${ch.main_id}`);
+      const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
+      const left = element('div', 'flex flex-col');
+      const top = element('div', 'flex items-center gap-2');
+      top.append(element('span', 'text-sm font-semibold', ch.name || `CH ${Math.floor(ch.main_id / 100)}`),
+        element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru'));
+      left.append(top, element('span', 'font-mono text-xs text-muted', `CH ${Math.floor(ch.main_id / 100)} (${ch.main_id} / ${ch.sub_id})`));
+      const pick = button(registered ? 'Tambah lagi' : 'Pilih', () => {
+        const host = st.host || lastISAPI.host;
+        const user = lastISAPI.user || userInput.value.trim();
+        const pass = lastISAPI.pass || passInput.value;
+        const urls = hikvisionURLs(host, user, pass, ch.main_id, ch.sub_id);
+        dialog.close();
+        cameraDialog(workspace, null, {
+          name: ch.name || `CH ${Math.floor(ch.main_id / 100)}`,
+          code: slugifyCode(ch.name || `ch-${Math.floor(ch.main_id / 100)}`),
+          rtsp_url: urls?.main ?? `rtsp://${host}:554/Streaming/Channels/${ch.main_id}`,
+          rtsp_sub_url: urls?.sub ?? `rtsp://${host}:554/Streaming/Channels/${ch.sub_id}`,
+          openAdvanced: true,
+        });
       }, registered ? '' : 'btn-primary');
       row.append(left, pick);
       results.append(row);
@@ -332,7 +422,17 @@ function scanDialog(workspace, existingCameras = []) {
       if (closed) return;
       if (st?.status === 'done') {
         start.disabled = false;
-        renderHosts(st.hosts);
+        if (st.mode === 'isapi') {
+          if (mode !== 'isapi') setMode('isapi');
+          renderChannels(st);
+        } else {
+          renderHosts(st.hosts);
+        }
+        return;
+      }
+      if (st?.status === 'error') {
+        start.disabled = false;
+        status.textContent = st.error || 'Pemindaian gagal.';
         return;
       }
       if (st?.status === 'pending') {
@@ -341,7 +441,8 @@ function scanDialog(workspace, existingCameras = []) {
           status.textContent = 'Waktu tunggu habis. Pastikan agen gedung menyala dan terhubung ke jaringan kamera.';
           return;
         }
-        status.textContent = `Memindai ${st.subnet} lewat agen gedung...`;
+        const target = st.mode === 'isapi' ? st.host : st.subnet;
+        status.textContent = `Memindai ${target} lewat agen gedung...`;
         timer = setTimeout(() => poll(deadline), 2000);
         return;
       }
@@ -360,9 +461,17 @@ function scanDialog(workspace, existingCameras = []) {
     start.disabled = true;
     status.textContent = 'Mengirim permintaan pindai...';
     try {
-      const st = await api(url, { method: 'POST', body: { subnet: input.value.trim() } });
+      let body;
+      if (mode === 'isapi') {
+        lastISAPI = { host: hostInput.value.trim(), user: userInput.value.trim(), pass: passInput.value };
+        body = { mode: 'isapi', host: lastISAPI.host, port: Number(portInput.value) || 80, user: lastISAPI.user, password: lastISAPI.pass };
+      } else {
+        body = { mode: 'subnet', subnet: subnetInput.value.trim() };
+      }
+      const st = await api(url, { method: 'POST', body });
       if (closed) return;
-      status.textContent = `Memindai ${st.subnet} lewat agen gedung...`;
+      const target = st.mode === 'isapi' ? st.host : st.subnet;
+      status.textContent = `Memindai ${target} lewat agen gedung...`;
       clearTimeout(timer);
       timer = setTimeout(() => poll(Date.now() + 60_000), 2000);
     } catch (err) {
