@@ -102,12 +102,16 @@ func (c *Client) ScanTask(ctx context.Context) (ScanJob, error) {
 	return out, err
 }
 
-// ReportScan mengirim daftar IP kamera yang membuka port RTSP.
-func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string) error {
+// ReportScan mengirim daftar IP kamera yang membuka port RTSP, atau pesan galat bila gagal.
+func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string, scanErr string) error {
 	if hosts == nil {
 		hosts = []string{}
 	}
-	return c.call(ctx, "POST", "/api/edge/scan", map[string]any{"mode": "subnet", "subnet": subnet, "hosts": hosts}, nil)
+	body := map[string]any{"mode": "subnet", "subnet": subnet, "hosts": hosts}
+	if scanErr != "" {
+		body["error"] = scanErr
+	}
+	return c.call(ctx, "POST", "/api/edge/scan", body, nil)
 }
 
 // ReportISAPI mengirim hasil penemuan channel Hikvision ISAPI (tanpa kredensial).

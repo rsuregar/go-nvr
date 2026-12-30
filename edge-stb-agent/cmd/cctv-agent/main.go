@@ -211,11 +211,12 @@ func run(ctx context.Context, configPath string) error {
 			if ctx.Err() != nil {
 				return scanEvery
 			}
+			scanErr := ""
 			if err != nil {
-				slog.Warn("pindai kamera ditolak", "subnet", job.Subnet, "err", err)
-				return scanEvery
+				scanErr = err.Error()
+				slog.Warn("pindai kamera gagal", "subnet", job.Subnet, "err", scanErr)
 			}
-			if err := api.ReportScan(ctx, job.Subnet, hosts); err != nil && ctx.Err() == nil {
+			if err := api.ReportScan(ctx, job.Subnet, hosts, scanErr); err != nil && ctx.Err() == nil {
 				slog.Warn("hasil pindai tidak sampai", "err", err)
 			}
 			return scanEvery
