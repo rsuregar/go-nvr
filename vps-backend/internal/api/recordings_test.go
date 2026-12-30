@@ -193,7 +193,7 @@ func TestWebFiles(t *testing.T) {
 		return w
 	}
 	w := get("/")
-	if w.Body.String() != "<p>halo" || w.Header().Get("Content-Security-Policy") != "default-src 'self'; media-src 'self' blob:; frame-ancestors 'none'" ||
+	if w.Body.String() != "<p>halo" || w.Header().Get("Content-Security-Policy") != "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'" ||
 		w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Referrer-Policy") != "same-origin" ||
 		w.Header().Get("Cache-Control") != "private, no-cache" { // tanpa ini Cloudflare menahan skrip lama sesudah diperbarui
 		t.Errorf("%s %v", w.Body, w.Header())
