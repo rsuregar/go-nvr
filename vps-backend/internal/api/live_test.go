@@ -301,6 +301,25 @@ func TestCamerasLiveStatus(t *testing.T) {
 	}
 }
 
+func TestCamerasDirectLiveFlag(t *testing.T) {
+	w := newWorld(t)
+	w.want(w.do("PATCH", fmt.Sprintf("/api/workspaces/%d", w.a), map[string]any{"wireguard_ip": "10.10.0.11"}, w.as["super"]), 204, "")
+	w.srv.Cfg.DirectLive = true
+
+	res := w.do("GET", fmt.Sprintf("/api/workspaces/%d/cameras", w.a), nil, w.as["viewerA"])
+	if res.Code != 200 {
+		t.Fatalf("cameras: %d %s", res.Code, res.Body.String())
+	}
+	var cams []struct {
+		Code       string `json:"code"`
+		DirectLive bool   `json:"direct_live"`
+	}
+	must(t, json.Unmarshal(res.Body.Bytes(), &cams))
+	if len(cams) == 0 || !cams[0].DirectLive {
+		t.Fatalf("expected direct_live=true on WireGuard workspace without agent, got %+v", cams)
+	}
+}
+
 // Permintaan pertama ditahan sampai STB mulai menyiarkan, supaya pemutar tidak langsung gagal.
 func TestLiveAuthWaitsForPublisher(t *testing.T) {
 	w := newWorld(t)

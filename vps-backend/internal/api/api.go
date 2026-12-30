@@ -37,6 +37,7 @@ type Server struct {
 	shotSlots    chan struct{}
 	previewSlots chan struct{}
 	ruijie       ruijieClient
+	directLive   directLiveManager
 	clips        atomic.Int32 // klip yang sedang disusun
 	loginMu      sync.Mutex
 	accountLimit *auth.Limiter // per akun dan alamat

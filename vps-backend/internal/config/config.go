@@ -36,6 +36,7 @@ type Config struct {
 	LiveTunnelAddr    string // host:port server untuk STB, melewati CDN; kosong berarti alamat biasa
 	LiveTunnelPin     string // SHA-256 sertifikat di alamat itu, heksadesimal
 	LiveSecret        string // diisi: MediaMTX tidak memercayai siapa pun tanpa ini (server bersama)
+	DirectLive        bool   // VPS mendorong FFmpeg on-demand ke MediaMTX untuk gedung WireGuard tanpa STB
 
 	TelegramToken  string // kosong berarti tanpa peringatan
 	TelegramChatID string
@@ -74,6 +75,9 @@ func Load() (Config, error) {
 		if u != "" && !isLoopback(u) {
 			return c, errors.New(name + " hanya boleh ke mesin ini")
 		}
+	}
+	if c.DirectLive && (c.LivePublishURL == "" || c.MediaMTXAPI == "") {
+		return c, errors.New("DIRECT_LIVE butuh LIVE_PUBLISH_URL dan MEDIAMTX_API")
 	}
 	if c.LiveTunnel && !isLoopback(c.LivePublishURL) {
 		return c, errors.New("LIVE_TUNNEL butuh LIVE_PUBLISH_URL ke mesin ini")
@@ -137,6 +141,7 @@ func Read() Config {
 		LiveTunnelAddr:    os.Getenv("LIVE_TUNNEL_ADDR"),
 		LiveTunnelPin:     os.Getenv("LIVE_TUNNEL_PIN"),
 		LiveSecret:        os.Getenv("LIVE_SECRET"),
+		DirectLive:        os.Getenv("DIRECT_LIVE") == "1",
 		TelegramToken:     os.Getenv("TELEGRAM_TOKEN"),
 		TelegramChatID:    os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramAPI:       env("TELEGRAM_API", telegramAPI),

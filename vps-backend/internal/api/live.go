@@ -51,6 +51,9 @@ func (s *Server) admitLive(w http.ResponseWriter, r *http.Request, path string) 
 		return false
 	}
 	s.watched.mark(cam.ID, s.Now())
+	if s.Cfg.DirectLive {
+		s.directLive.wake()
+	}
 	switch ready, waited := s.awaitPublisher(r.Context(), m[1]+"/"+m[2]); {
 	case !ready:
 		fail(w, http.StatusServiceUnavailable, "not_publishing")

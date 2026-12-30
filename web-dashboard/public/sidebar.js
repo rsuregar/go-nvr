@@ -29,9 +29,11 @@ function draw() {
   const total = lists.flat().filter((c) => c.is_active);
   const rec = total.filter((c) => c.recording).length;
   const live = total.filter((c) => c.live).length;
+  const ready = total.filter((c) => c.live || c.direct_live).length;
   $('tree-count').textContent = !total.length ? ''
     : rec > 0 ? `${rec}/${total.length} merekam`
     : live > 0 ? `${live}/${total.length} live`
+    : ready > 0 ? `${ready}/${total.length} siap`
     : `0/${total.length} aktif`;
   // Kamera sedikit: semua gedung terbuka. Banyak: hanya yang pertama.
   const openByDefault = (i) => total.length <= 30 || i === 0;

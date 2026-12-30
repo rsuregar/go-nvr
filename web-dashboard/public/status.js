@@ -46,15 +46,18 @@ export function guessSubnet(cameras = []) {
   return '192.168.1.0/24';
 }
 
-// node hanya diketahui pengelola; jika siaran live aktif (mis. VPS+WireGuard tanpa STB),
-// tampilkan Live meski agen tidak jalan atau perekaman dimatikan.
+// node hanya diketahui pengelola; jika siaran live aktif atau direct_live siap on-demand
+// (VPS+WireGuard tanpa STB), tampilkan status positif meski agen tidak jalan.
 export function cameraStatus(camera, node) {
   if (!camera.is_active) return { text: 'Nonaktif', tone: 'off' };
   if (node && !node.online) {
-    return camera.live ? { text: 'Live', tone: 'good' } : { text: 'Offline', tone: 'bad' };
+    return camera.live ? { text: 'Live', tone: 'good' }
+      : camera.direct_live ? { text: 'Siap live', tone: 'good' }
+      : { text: 'Offline', tone: 'bad' };
   }
   if (camera.recording) return { text: 'Merekam', tone: 'good' };
   if (camera.live) return { text: 'Live', tone: 'good' };
+  if (camera.direct_live) return { text: 'Siap live', tone: 'good' };
   return { text: 'Tidak merekam', tone: 'bad' };
 }
 
