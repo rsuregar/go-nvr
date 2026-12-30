@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -137,4 +138,34 @@ func (s *Server) edgeLive(w http.ResponseWriter, r *http.Request) {
 	}
 	slices.Sort(ids)
 	writeJSON(w, http.StatusOK, map[string]any{"cameras": ids})
+}
+
+// readyPaths membaca daftar path siaran yang sedang siap dari MediaMTX.
+// Bila MediaMTX tidak diatur atau tidak terjangkau, kembalikan peta kosong agar daftar kamera tetap bisa dimuat.
+func (s *Server) readyPaths(ctx context.Context) map[string]bool {
+	out := map[string]bool{}
+	if s.Cfg.MediaMTXAPI == "" {
+		return out
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	for page, pages := 0, 1; page < pages; page++ {
+		var list struct {
+			PageCount int `json:"pageCount"`
+			Items     []struct {
+				Name  string `json:"name"`
+				Ready bool   `json:"ready"`
+			} `json:"items"`
+		}
+		if err := s.mediaAPI(ctx, "GET", fmt.Sprintf("/v3/paths/list?itemsPerPage=500&page=%d", page), &list); err != nil {
+			return out
+		}
+		pages = list.PageCount
+		for _, it := range list.Items {
+			if it.Ready {
+				out[strings.TrimSuffix(it.Name, h264Suffix)] = true
+			}
+		}
+	}
+	return out
 }

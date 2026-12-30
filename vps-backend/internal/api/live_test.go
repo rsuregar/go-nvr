@@ -271,6 +271,36 @@ func TestEdgeLive(t *testing.T) {
 	w.want(w.do("GET", "/api/edge/live", nil, w.as["super"]), 401, "")
 }
 
+func TestCamerasLiveStatus(t *testing.T) {
+	w := newWorld(t)
+	mtx := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/v3/paths/list") {
+			rw.WriteHeader(http.StatusNotFound)
+			return
+		}
+		io.WriteString(rw, `{"pageCount":1,"items":[{"name":"gedung-1/gerbang","ready":true},{"name":"gedung-1/a2_h264","ready":true},{"name":"gedung-2/lobi","ready":false}]}`)
+	}))
+	defer mtx.Close()
+	w.srv.Cfg.MediaMTXAPI = mtx.URL
+
+	res := w.do("GET", fmt.Sprintf("/api/workspaces/%d/cameras", w.a), nil, w.as["viewerA"])
+	if res.Code != 200 {
+		t.Fatalf("cameras: %d %s", res.Code, res.Body.String())
+	}
+	var cams []struct {
+		Code string `json:"code"`
+		Live bool   `json:"live"`
+	}
+	must(t, json.Unmarshal(res.Body.Bytes(), &cams))
+	got := map[string]bool{}
+	for _, c := range cams {
+		got[c.Code] = c.Live
+	}
+	if !got["gerbang"] || !got["a2"] {
+		t.Fatalf("expected gerbang and a2 live=true, got %+v", got)
+	}
+}
+
 // Permintaan pertama ditahan sampai STB mulai menyiarkan, supaya pemutar tidak langsung gagal.
 func TestLiveAuthWaitsForPublisher(t *testing.T) {
 	w := newWorld(t)
