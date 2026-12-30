@@ -150,13 +150,19 @@ function addBuilding(preset) {
 
 function nodeCards(workspace) {
   const node = workspace.node;
-  const cards = [
-    ['STB', node ? (node.online ? 'Hidup' : 'Mati') : 'Belum terhubung', node ? (node.online ? 'text-good' : 'text-bad') : 'text-muted'],
-    ['Disk sisa', node?.disk_total ? `${gigabytes(node.disk_free)} dari ${gigabytes(node.disk_total)}` : '-'],
-    ['Antrean unggah', node ? String(node.queue) : '-'],
-    ['Subnet kamera', workspace.camera_subnet || '-'],
-    ['IP WireGuard', workspace.wireguard_ip || '-'],
-  ];
+  const cards = !node && workspace.wireguard_ip
+    ? [
+        ['Mode', 'Tanpa STB (WireGuard)', 'text-good'],
+        ['Subnet kamera', workspace.camera_subnet || '-'],
+        ['IP WireGuard', workspace.wireguard_ip],
+      ]
+    : [
+        ['STB', node ? (node.online ? 'Hidup' : 'Mati') : 'Belum terhubung', node ? (node.online ? 'text-good' : 'text-bad') : 'text-muted'],
+        ['Disk sisa', node?.disk_total ? `${gigabytes(node.disk_free)} dari ${gigabytes(node.disk_total)}` : '-'],
+        ['Antrean unggah', node ? String(node.queue) : '-'],
+        ['Subnet kamera', workspace.camera_subnet || '-'],
+        ['IP WireGuard', workspace.wireguard_ip || '-'],
+      ];
   const grid = element('div', 'grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5');
   for (const [name, value, color = ''] of cards) {
     const card = element('div', 'rounded-[10px] bg-night px-3 py-2.5');
@@ -166,8 +172,12 @@ function nodeCards(workspace) {
   return grid;
 }
 
-function nodeText(node, timeZone) {
-  if (!node) return 'STB belum pernah terhubung.';
+function nodeText(node, timeZone, workspace) {
+  if (!node) {
+    return workspace?.wireguard_ip
+      ? 'Terhubung langsung lewat WireGuard; pindai kamera berjalan otomatis dari VPS.'
+      : 'STB belum pernah terhubung.';
+  }
   const seen = new Intl.DateTimeFormat('id-ID', { timeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(node.last_seen_at));
   const parts = [`Terakhir terlihat ${seen}`, `terbuang ${node.dropped}`, `rusak ${node.bad}`];
   if (node.local_ips?.length) parts.push(`IP lokal ${node.local_ips.join(', ')}`);
@@ -214,7 +224,7 @@ function drawBuildings() {
       act('Hapus', () => save(url, 'DELETE'), `Hapus gedung ${workspace.name}?`, 'btn-danger'),
     );
   }
-  info.append(head, nodeCards(workspace), element('p', 'text-xs text-muted', nodeText(workspace.node, workspace.timezone)));
+  info.append(head, nodeCards(workspace), element('p', 'text-xs text-muted', nodeText(workspace.node, workspace.timezone, workspace)));
 
   const list = element('section', 'panel px-4 pt-1.5 pb-3.5');
   const listHead = element('div', 'flex flex-wrap items-center gap-2.5 py-2.5');

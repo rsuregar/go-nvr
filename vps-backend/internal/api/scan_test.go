@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -208,4 +209,46 @@ func TestWorkspaceCameraSubnet(t *testing.T) {
 	if got := w.list("/api/workspaces", "adminA", "camera_subnet"); len(got) != 0 {
 		t.Fatalf("expected cleared camera_subnet, got %v", got)
 	}
+}
+
+func TestDirectSubnetScanFallback(t *testing.T) {
+	w := newWorld(t)
+	url := fmt.Sprintf("/api/workspaces/%d/scan", w.a)
+
+	// Set WireGuard IP on workspace A with no online agent.
+	w.want(w.do("PATCH", fmt.Sprintf("/api/workspaces/%d", w.a), map[string]any{"wireguard_ip": "10.10.0.11"}, w.as["super"]), 204, "")
+
+	called := make(chan string, 1)
+	w.srv.DirectScan = func(_ context.Context, subnet string) ([]string, []scanHostInfo, error) {
+		called <- subnet
+		return []string{"192.168.30.28"}, []scanHostInfo{{IP: "192.168.30.28", Hardware: "CS-C6N", MAC: "aa:bb:cc:dd:ee:ff"}}, nil
+	}
+
+	res := w.do("POST", url, map[string]any{"mode": "subnet", "subnet": "192.168.30.0/24"}, w.as["adminA"])
+	if res.Code != 202 {
+		t.Fatalf("start direct scan: %d %s", res.Code, res.Body.String())
+	}
+	select {
+	case sub := <-called:
+		if sub != "192.168.30.0/24" {
+			t.Fatalf("direct scan subnet = %q, want 192.168.30.0/24", sub)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("DirectScan was not called")
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		var st scanState
+		res = w.do("GET", url, nil, w.as["adminA"])
+		must(t, json.Unmarshal(res.Body.Bytes(), &st))
+		if st.Status == "done" {
+			if !slices.Equal(st.Hosts, []string{"192.168.30.28"}) || len(st.HostInfo) != 1 || st.HostInfo[0].Hardware != "CS-C6N" {
+				t.Fatalf("unexpected direct scan result: %+v", st)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("direct scan did not complete in time")
 }

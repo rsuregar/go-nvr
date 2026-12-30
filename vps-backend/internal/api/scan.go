@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -286,7 +287,27 @@ func (s *Server) startScan(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "scan_busy")
 		return
 	}
+	if s.DirectScan != nil && ws.WireGuardIP != "" {
+		agentOnline := false
+		if n, err := s.Store.Node(r.Context(), ws.ID); err == nil {
+			agentOnline = s.Now().Sub(n.LastSeenAt) <= nodeOnline
+		}
+		if !agentOnline {
+			go s.runDirectSubnetScan(ws.ID, prefix.String())
+		}
+	}
 	writeJSON(w, http.StatusAccepted, st)
+}
+
+func (s *Server) runDirectSubnetScan(wsID int64, subnet string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	hosts, info, err := s.DirectScan(ctx, subnet)
+	scanErr := ""
+	if err != nil {
+		scanErr = clip(strings.TrimSpace(err.Error()), maxErrorLen)
+	}
+	s.scans.completeSubnet(wsID, subnet, hosts, info, scanErr, s.Now())
 }
 
 func (s *Server) getScan(w http.ResponseWriter, r *http.Request) {

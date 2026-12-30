@@ -85,7 +85,7 @@ func serve(ctx context.Context, _ []string) error {
 		slog.Warn("TELEGRAM_TOKEN belum diisi: tidak ada peringatan")
 	}
 	api.RemoveStaleClips("")
-	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now}).Handler()
+	handler := (&api.Server{Store: s, Drive: dc, Cfg: cfg, Now: time.Now, DirectScan: api.DirectSubnetScan}).Handler()
 	if cfg.WebDir != "" {
 		handler = api.WithWeb(handler, cfg.WebDir)
 	}

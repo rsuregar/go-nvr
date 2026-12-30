@@ -26,8 +26,9 @@ type Server struct {
 	Cfg   config.Config
 	Now   func() time.Time
 
-	LiveWait time.Duration // nol berarti liveWait
-	ClipDir  string        // folder sementara klip; kosong berarti folder sementara sistem
+	LiveWait   time.Duration                                                       // nol berarti liveWait
+	ClipDir    string                                                              // folder sementara klip; kosong berarti folder sementara sistem
+	DirectScan func(ctx context.Context, subnet string) ([]string, []scanHostInfo, error) // pindai subnet langsung dari VPS bila gedung tidak punya agen aktif
 
 	watched      watchers
 	shots        snapshots
