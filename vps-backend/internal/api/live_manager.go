@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"os/exec"
@@ -10,13 +11,23 @@ import (
 )
 
 const (
-	directLiveInterval = 2 * time.Second
-	directLiveBackoff  = 2 * time.Second
-	directLiveMax      = 16
+	directLiveInterval     = 2 * time.Second
+	directLiveBackoff      = 2 * time.Second
+	directLiveMax          = 48
+	directLiveTranscodeMax = 16
+	directLiveCodecTTL     = 30 * time.Minute
+	directLiveProbeTimeout = 6 * time.Second
 )
+
+type directLiveCodecEntry struct {
+	src     string
+	codec   string
+	expires time.Time
+}
 
 type directLiveProc struct {
 	src     string
+	mode    string // "probing", "copy", "transcode"
 	cancel  context.CancelFunc
 	done    chan struct{}
 	exited  bool
@@ -27,6 +38,7 @@ type directLiveManager struct {
 	mu      sync.Mutex
 	wakeCh  chan struct{}
 	running map[int64]*directLiveProc
+	codecs  map[int64]directLiveCodecEntry
 }
 
 func (m *directLiveManager) init() {
@@ -37,6 +49,9 @@ func (m *directLiveManager) init() {
 	}
 	if m.running == nil {
 		m.running = map[int64]*directLiveProc{}
+	}
+	if m.codecs == nil {
+		m.codecs = map[int64]directLiveCodecEntry{}
 	}
 }
 
@@ -53,15 +68,53 @@ func (m *directLiveManager) wake() {
 	}
 }
 
+func (m *directLiveManager) cachedCodec(id int64, src string, now time.Time) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e, ok := m.codecs[id]
+	if !ok || e.src != src || !now.Before(e.expires) {
+		return "", false
+	}
+	return e.codec, true
+}
+
+func (m *directLiveManager) saveCodec(id int64, src, codec string, now time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.codecs == nil {
+		m.codecs = map[int64]directLiveCodecEntry{}
+	}
+	m.codecs[id] = directLiveCodecEntry{src: src, codec: codec, expires: now.Add(directLiveCodecTTL)}
+}
+
+func (m *directLiveManager) dropCodec(id int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.codecs, id)
+}
+
+func (m *directLiveManager) transcodeCount(excludeID int64) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for id, p := range m.running {
+		if id != excludeID && !p.exited && p.mode == "transcode" {
+			n++
+		}
+	}
+	return n
+}
+
 // RunDirectLive menyalakan dan mematikan FFmpeg on-demand langsung dari VPS ke MediaMTX
 // untuk kamera aktif pada gedung WireGuard yang tidak memiliki agen STB online.
+// Stream H.264 diteruskan tanpa transcode (-c:v copy); HEVC ditranscode ringan ke H.264.
 func (s *Server) RunDirectLive(ctx context.Context) {
 	if !s.Cfg.DirectLive || s.Cfg.LivePublishURL == "" || s.Cfg.MediaMTXAPI == "" {
 		return
 	}
 	s.directLive.init()
 	defer s.stopAllDirectLive()
-	slog.Info("direct live manager aktif")
+	slog.Info("direct live manager aktif", "max_total", directLiveMax, "max_transcode", directLiveTranscodeMax)
 
 	tick := time.NewTicker(directLiveInterval)
 	defer tick.Stop()
@@ -173,6 +226,7 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 		} else if p.src != want.src {
 			toStop = append(toStop, p)
 			delete(s.directLive.running, id)
+			delete(s.directLive.codecs, id)
 			restarting[id] = true
 		} else if p.exited && !now.Before(p.retryAt) {
 			delete(s.directLive.running, id)
@@ -192,13 +246,45 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 	}
 	for _, want := range toStart {
 		pctx, cancel := context.WithCancel(ctx)
-		proc := &directLiveProc{src: want.src, cancel: cancel, done: make(chan struct{})}
+		proc := &directLiveProc{src: want.src, mode: "probing", cancel: cancel, done: make(chan struct{})}
 		s.directLive.running[want.id] = proc
 		go func(cam desiredCam, p *directLiveProc, cctx context.Context) {
 			defer close(p.done)
-			err := runDirectLiveFFmpeg(cctx, cam.src, cam.dst)
+			started := s.Now()
+			codec, ok := s.directLive.cachedCodec(cam.id, cam.src, started)
+			if !ok {
+				codec = probeVideoCodec(cctx, cam.src)
+				if codec != "" {
+					s.directLive.saveCodec(cam.id, cam.src, codec, s.Now())
+				}
+			}
+			if cctx.Err() != nil {
+				return
+			}
+			mode := "transcode"
+			if codec == "h264" {
+				mode = "copy"
+			}
+			if mode == "transcode" && s.directLive.transcodeCount(cam.id) >= directLiveTranscodeMax {
+				slog.Warn("batas transcode HEVC tercapai", "workspace", cam.slug, "camera", cam.code, "max", directLiveTranscodeMax)
+				s.directLive.mu.Lock()
+				p.exited = true
+				p.retryAt = s.Now().Add(5 * time.Second)
+				s.directLive.mu.Unlock()
+				return
+			}
+			s.directLive.mu.Lock()
+			p.mode = mode
+			s.directLive.mu.Unlock()
+
+			slog.Info("direct live mulai", "workspace", cam.slug, "camera", cam.code, "mode", mode, "codec", codec)
+			err := runDirectLiveFFmpeg(cctx, cam.src, cam.dst, mode == "copy")
 			if cctx.Err() == nil && err != nil {
-				slog.Warn("direct live berhenti", "workspace", cam.slug, "camera", cam.code, "err", err)
+				// Bila copy gagal cepat, hapus cache codec agar percobaan berikutnya mem-probe ulang.
+				if mode == "copy" && s.Now().Sub(started) < 5*time.Second {
+					s.directLive.dropCodec(cam.id)
+				}
+				slog.Warn("direct live berhenti", "workspace", cam.slug, "camera", cam.code, "mode", mode, "err", err)
 			}
 			s.directLive.mu.Lock()
 			p.exited = true
@@ -213,8 +299,43 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 	}
 }
 
-func runDirectLiveFFmpeg(ctx context.Context, src, dst string) error {
-	cmd := exec.CommandContext(ctx, "ffmpeg",
+func probeVideoCodec(ctx context.Context, src string) string {
+	pctx, cancel := context.WithTimeout(ctx, directLiveProbeTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(pctx, "ffprobe",
+		"-v", "error",
+		"-allowed_media_types", "video",
+		"-rtsp_transport", "tcp",
+		"-timeout", "5000000",
+		"-show_entries", "stream=codec_name",
+		"-of", "csv=p=0",
+		src,
+	)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(out.String()), "\n")
+	return strings.ToLower(strings.TrimSpace(line))
+}
+
+func directLiveFFmpegArgs(src, dst string, copyVideo bool) []string {
+	if copyVideo {
+		return []string{
+			"-nostdin", "-hide_banner", "-loglevel", "error",
+			"-fflags", "+genpts+discardcorrupt+nobuffer",
+			"-allowed_media_types", "video",
+			"-rtsp_transport", "tcp", "-timeout", "15000000",
+			"-analyzeduration", "2000000", "-probesize", "500000",
+			"-i", src,
+			"-map", "0:v:0",
+			"-c:v", "copy",
+			"-an",
+			"-f", "rtsp", "-rtsp_transport", "tcp", "-timeout", "10000000", dst,
+		}
+	}
+	return []string{
 		"-nostdin", "-hide_banner", "-loglevel", "error",
 		"-fflags", "+genpts+discardcorrupt+nobuffer",
 		"-allowed_media_types", "video",
@@ -222,11 +343,16 @@ func runDirectLiveFFmpeg(ctx context.Context, src, dst string) error {
 		"-analyzeduration", "5000000", "-probesize", "1500000",
 		"-i", src,
 		"-map", "0:v:0",
+		"-threads", "1",
 		"-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency",
 		"-pix_fmt", "yuv420p", "-r", "10", "-g", "10",
 		"-b:v", "250k", "-maxrate", "400k", "-bufsize", "400k",
 		"-an",
 		"-f", "rtsp", "-rtsp_transport", "tcp", "-timeout", "10000000", dst,
-	)
+	}
+}
+
+func runDirectLiveFFmpeg(ctx context.Context, src, dst string, copyVideo bool) error {
+	cmd := exec.CommandContext(ctx, "ffmpeg", directLiveFFmpegArgs(src, dst, copyVideo)...)
 	return cmd.Run()
 }

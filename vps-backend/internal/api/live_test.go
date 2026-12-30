@@ -320,6 +320,17 @@ func TestCamerasDirectLiveFlag(t *testing.T) {
 	}
 }
 
+func TestDirectLiveFFmpegArgs(t *testing.T) {
+	copyArgs := directLiveFFmpegArgs("rtsp://in", "rtsp://out", true)
+	if !slices.Contains(copyArgs, "copy") || slices.Contains(copyArgs, "libx264") {
+		t.Fatalf("expected copy args without libx264, got %v", copyArgs)
+	}
+	txArgs := directLiveFFmpegArgs("rtsp://in", "rtsp://out", false)
+	if !slices.Contains(txArgs, "libx264") || !slices.Contains(txArgs, "-threads") {
+		t.Fatalf("expected transcode args with libx264 and -threads 1, got %v", txArgs)
+	}
+}
+
 // Permintaan pertama ditahan sampai STB mulai menyiarkan, supaya pemutar tidak langsung gagal.
 func TestLiveAuthWaitsForPublisher(t *testing.T) {
 	w := newWorld(t)
