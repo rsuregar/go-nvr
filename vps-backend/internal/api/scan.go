@@ -169,18 +169,23 @@ func (c *cameraScans) startISAPI(wsID int64, host string, port int, user, pass s
 	return st, true
 }
 
-func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, now time.Time) bool {
+func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, scanErr string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	prev, ok := c.byWS[wsID]
 	if !ok || !now.Before(prev.expiresAt) || prev.Status != "pending" || prev.Mode != "subnet" || prev.Subnet != subnet {
 		return false
 	}
+	status := "done"
+	if scanErr != "" {
+		status = "error"
+	}
 	c.byWS[wsID] = scanState{
-		Status:      "done",
+		Status:      status,
 		Mode:        "subnet",
 		Subnet:      subnet,
 		Hosts:       hosts,
+		Error:       scanErr,
 		RequestedAt: prev.RequestedAt,
 		UpdatedAt:   now,
 		expiresAt:   now.Add(scanLife),
@@ -377,6 +382,6 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 	for i, addr := range clean {
 		hosts[i] = addr.String()
 	}
-	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, s.Now())
+	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, clip(strings.TrimSpace(in.Error), maxErrorLen), s.Now())
 	w.WriteHeader(http.StatusNoContent)
 }

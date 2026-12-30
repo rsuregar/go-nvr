@@ -157,3 +157,28 @@ func containsString(s, sub string) bool {
 	}
 	return false
 }
+
+func TestSubnetScanErrorReported(t *testing.T) {
+	w := newWorld(t)
+	url := fmt.Sprintf("/api/workspaces/%d/scan", w.a)
+
+	res := w.do("POST", url, map[string]any{"mode": "subnet", "subnet": "192.168.10.0/24"}, w.as["adminA"])
+	if res.Code != 202 {
+		t.Fatalf("start scan: %d %s", res.Code, res.Body.String())
+	}
+	rep := w.do("POST", "/api/edge/scan", map[string]any{
+		"mode":   "subnet",
+		"subnet": "192.168.10.0/24",
+		"hosts":  []string{},
+		"error":  "jaringan tidak terjangkau",
+	}, w.key)
+	if rep.Code != 204 {
+		t.Fatalf("report subnet error: %d %s", rep.Code, rep.Body.String())
+	}
+	var st scanState
+	res = w.do("GET", url, nil, w.as["adminA"])
+	must(t, json.Unmarshal(res.Body.Bytes(), &st))
+	if st.Status != "error" || st.Error != "jaringan tidak terjangkau" {
+		t.Fatalf("expected error state, got %+v", st)
+	}
+}

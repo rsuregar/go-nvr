@@ -351,30 +351,116 @@ function scanDialog(workspace, existingCameras = []) {
 
   let timer;
   let closed = false;
+  let addedCount = 0;
+  const setStatus = (text, tone = 'muted') => {
+    status.textContent = text;
+    status.className = `text-sm ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-muted'}`;
+  };
+  const scanTime = (iso) => {
+    if (!iso) return '';
+    try {
+      return ` (${new Date(iso).toLocaleTimeString('id-ID', { timeZone: workspace.timezone, hour: '2-digit', minute: '2-digit' })})`;
+    } catch {
+      return '';
+    }
+  };
   dialog.addEventListener('close', () => {
     closed = true;
     clearTimeout(timer);
     lastISAPI = { host: '', user: '', pass: '' };
+    if (addedCount > 0) {
+      say(`${addedCount} kamera ditambahkan`);
+      reload();
+    }
   });
 
-  const renderHosts = (hosts = []) => {
+  const renderHosts = (st) => {
+    const hosts = st.hosts ?? [];
     results.replaceChildren();
     if (!hosts.length) {
-      status.textContent = 'Tidak ditemukan perangkat dengan port RTSP (554) terbuka.';
+      setStatus(`Selesai${scanTime(st.updated_at)} — tidak ditemukan perangkat dengan port RTSP (554) terbuka.`, 'muted');
       return;
     }
-    status.textContent = `Ditemukan ${hosts.length} perangkat.`;
+    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${hosts.length} perangkat. Isi kode verifikasi untuk langsung menambahkan.`, 'good');
     for (const ip of hosts) {
-      const registered = knownHosts.has(ip);
-      const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
+      let registered = knownHosts.has(ip);
+      const lastOctet = ip.split('.').pop();
+      const row = element('div', 'flex flex-col gap-2 rounded-lg bg-night px-3 py-2');
+      const top = element('div', 'flex flex-wrap items-center justify-between gap-2');
       const left = element('div', 'flex items-center gap-2');
-      left.append(element('span', 'font-mono text-sm', ip),
-        element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru'));
-      const pick = button(registered ? 'Tambah lagi' : 'Pilih', () => {
-        dialog.close();
-        cameraDialog(workspace, null, { ip });
+      const badge = element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru');
+      left.append(element('span', 'font-mono text-sm font-semibold', ip), badge);
+      const nameInput = element('input', 'field min-w-0 flex-1');
+      nameInput.placeholder = 'Nama kamera';
+      nameInput.value = `Kamera ${lastOctet}`;
+      const verifyInput = element('input', 'field min-w-0 flex-1');
+      verifyInput.type = 'password';
+      verifyInput.placeholder = 'Kode verifikasi EZVIZ';
+      verifyInput.autocomplete = 'off';
+      const rowMsg = element('p', 'text-xs empty:hidden', '');
+      const setRowMsg = (text, tone = 'bad') => {
+        rowMsg.textContent = text;
+        rowMsg.className = `text-xs empty:hidden ${tone === 'good' ? 'text-good' : 'text-bad'}`;
+      };
+
+      const addBtn = button(registered ? 'Tambah lagi' : 'Tambah', async () => {
+        const name = nameInput.value.trim();
+        const verify = verifyInput.value.trim();
+        const code = slugifyCode(name);
+        if (!name || !code) {
+          setRowMsg('Isi nama kamera yang valid (huruf/angka).');
+          nameInput.focus();
+          return;
+        }
+        const urls = ezvizURLs(ip, verify);
+        if (!urls) {
+          setRowMsg('Isi kode verifikasi EZVIZ terlebih dahulu.');
+          verifyInput.focus();
+          return;
+        }
+        addBtn.disabled = true;
+        setRowMsg('');
+        try {
+          await api(`/api/workspaces/${workspace.id}/cameras`, {
+            method: 'POST',
+            body: { name, code, rtsp_url: urls.main, rtsp_sub_url: urls.sub },
+          });
+          knownHosts.add(ip);
+          registered = true;
+          addedCount++;
+          verifyInput.value = '';
+          badge.textContent = 'Ditambahkan';
+          badge.className = 'text-xs text-good';
+          addBtn.textContent = 'Tambah lagi';
+          addBtn.className = 'btn';
+          setRowMsg(`Tersimpan sebagai ${name} (${code}).`, 'good');
+        } catch (err) {
+          if (err instanceof Unauthorized) return;
+          setRowMsg(err.message);
+        } finally {
+          addBtn.disabled = false;
+        }
       }, registered ? '' : 'btn-primary');
-      row.append(left, pick);
+
+      const advancedBtn = button('Lanjutan', () => {
+        const name = nameInput.value.trim();
+        dialog.close();
+        cameraDialog(workspace, null, { ip, name, code: slugifyCode(name), openAdvanced: true });
+      });
+
+      const onEnter = (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addBtn.click();
+        }
+      };
+      nameInput.addEventListener('keydown', onEnter);
+      verifyInput.addEventListener('keydown', onEnter);
+
+      const controls = element('div', 'flex flex-wrap items-center gap-2');
+      controls.append(nameInput, verifyInput, addBtn);
+      top.append(left, advancedBtn);
+      row.append(top, controls, rowMsg);
       results.append(row);
     }
   };
@@ -383,11 +469,11 @@ function scanDialog(workspace, existingCameras = []) {
     results.replaceChildren();
     const channels = st.channels ?? [];
     if (!channels.length) {
-      status.textContent = 'Tidak ada channel kamera yang ditemukan.';
+      setStatus(`Selesai${scanTime(st.updated_at)} — tidak ada channel kamera yang ditemukan.`, 'muted');
       return;
     }
     const label = st.device_name ? `${st.device_name} (${st.host})` : st.host;
-    status.textContent = `Ditemukan ${channels.length} channel di ${label}.`;
+    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${channels.length} channel di ${label}.`, 'good');
     for (const ch of channels) {
       const registered = knownPaths.has(`${st.host}|${ch.main_id}`);
       const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
@@ -426,32 +512,32 @@ function scanDialog(workspace, existingCameras = []) {
           if (mode !== 'isapi') setMode('isapi');
           renderChannels(st);
         } else {
-          renderHosts(st.hosts);
+          renderHosts(st);
         }
         return;
       }
       if (st?.status === 'error') {
         start.disabled = false;
-        status.textContent = st.error || 'Pemindaian gagal.';
+        setStatus(`Gagal${scanTime(st.updated_at)} — ${st.error || 'Pemindaian gagal.'}`, 'bad');
         return;
       }
       if (st?.status === 'pending') {
         if (Date.now() > deadline) {
           start.disabled = false;
-          status.textContent = 'Waktu tunggu habis. Pastikan agen gedung menyala dan terhubung ke jaringan kamera.';
+          setStatus('Waktu tunggu habis. Pastikan agen gedung menyala dan terhubung ke jaringan kamera.', 'bad');
           return;
         }
         const target = st.mode === 'isapi' ? st.host : st.subnet;
-        status.textContent = `Memindai ${target} lewat agen gedung...`;
+        setStatus(`Memindai ${target} lewat agen gedung...`, 'muted');
         timer = setTimeout(() => poll(deadline), 2000);
         return;
       }
       start.disabled = false;
-      status.textContent = '';
+      setStatus('');
     } catch (err) {
       if (err instanceof Unauthorized) return;
       start.disabled = false;
-      status.textContent = err.message;
+      setStatus(err.message, 'bad');
     }
   };
 
@@ -459,7 +545,7 @@ function scanDialog(workspace, existingCameras = []) {
     e.preventDefault();
     results.replaceChildren();
     start.disabled = true;
-    status.textContent = 'Mengirim permintaan pindai...';
+    setStatus('Mengirim permintaan pindai...', 'muted');
     try {
       let body;
       if (mode === 'isapi') {
@@ -471,13 +557,13 @@ function scanDialog(workspace, existingCameras = []) {
       const st = await api(url, { method: 'POST', body });
       if (closed) return;
       const target = st.mode === 'isapi' ? st.host : st.subnet;
-      status.textContent = `Memindai ${target} lewat agen gedung...`;
+      setStatus(`Memindai ${target} lewat agen gedung...`, 'muted');
       clearTimeout(timer);
       timer = setTimeout(() => poll(Date.now() + 60_000), 2000);
     } catch (err) {
       if (err instanceof Unauthorized) return;
       start.disabled = false;
-      status.textContent = err.message;
+      setStatus(err.message, 'bad');
     }
   });
 
