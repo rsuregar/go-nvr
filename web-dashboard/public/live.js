@@ -189,8 +189,13 @@ function createTile(camera) {
     ? [element('span', '@max-[10rem]:hidden', text), element('span', 'hidden @max-[10rem]:inline', short)] : []));
   tile.stop = playLive(video, sources(camera.workspace.slug, camera.code), (now) => {
     badge.hidden = now !== 'jalan';
-    if (now === 'jalan') say('');
-    else if (now === 'gagal') {
+    if (now === 'jalan') {
+      say('');
+      tile.status.classList.add('bg-good');
+      tile.status.classList.remove('bg-bad', 'bg-muted');
+    } else if (now === 'gagal') {
+      tile.status.classList.add('bg-bad');
+      tile.status.classList.remove('bg-good', 'bg-muted');
       const current = state.all.find((c) => c.id === camera.id) ?? camera;
       say(failureText(current, state.focus === null && smaller(state.size) !== null), current.recording ? 'Tak tampil' : 'Tidak merekam');
       api('/api/me').catch(() => {}); // sesi yang sudah mati membawa ke halaman masuk
@@ -294,9 +299,13 @@ function render() {
     tile.el.hidden = false;
     tile.el.style.order = String(i);
     tile.video.muted = state.focus !== camera.id;
-    const healthy = !!(camera.recording || camera.live || camera.direct_live);
-    tile.status.classList.toggle('bg-good', healthy);
-    tile.status.classList.toggle('bg-bad', !healthy);
+    const dotTone = camera.live || camera.recording ? 'good'
+      : camera.live_error ? 'bad'
+      : camera.direct_live ? 'off'
+      : 'bad';
+    tile.status.classList.toggle('bg-good', dotTone === 'good');
+    tile.status.classList.toggle('bg-bad', dotTone === 'bad');
+    tile.status.classList.toggle('bg-muted', dotTone === 'off');
     tile.el.toggleAttribute('data-selected', camera.id === state.selected);
     tile.el.style.gridColumn = tile.el.style.gridRow = shape.big && i === 0 ? 'span 2' : 'auto';
     // Kunci rasio video ke 16:9 penuh lebar tanpa margin kosong atau bingkai hitam.

@@ -28,6 +28,7 @@ type directLiveCodecEntry struct {
 type directLiveProc struct {
 	src     string
 	mode    string // "probing", "copy", "transcode"
+	lastErr string
 	cancel  context.CancelFunc
 	done    chan struct{}
 	exited  bool
@@ -103,6 +104,55 @@ func (m *directLiveManager) transcodeCount(excludeID int64) int {
 		}
 	}
 	return n
+}
+
+func (m *directLiveManager) errorFor(id int64) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.running[id]
+	if !ok {
+		return ""
+	}
+	return p.lastErr
+}
+
+type directLiveSummary struct {
+	Enabled         bool
+	MaxTotal        int
+	MaxTranscode    int
+	ActiveTotal     int
+	ActiveCopy      int
+	ActiveTranscode int
+	ActiveProbing   int
+	ActiveError     int
+}
+
+func (m *directLiveManager) summary(enabled bool) directLiveSummary {
+	out := directLiveSummary{
+		Enabled:      enabled,
+		MaxTotal:     directLiveMax,
+		MaxTranscode: directLiveTranscodeMax,
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.running {
+		if p.lastErr != "" {
+			out.ActiveError++
+		}
+		if p.exited {
+			continue
+		}
+		out.ActiveTotal++
+		switch p.mode {
+		case "copy":
+			out.ActiveCopy++
+		case "transcode":
+			out.ActiveTranscode++
+		default:
+			out.ActiveProbing++
+		}
+	}
+	return out
 }
 
 // RunDirectLive menyalakan dan mematikan FFmpeg on-demand langsung dari VPS ke MediaMTX
@@ -275,12 +325,15 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 			}
 			s.directLive.mu.Lock()
 			p.mode = mode
+			p.lastErr = ""
 			s.directLive.mu.Unlock()
 
 			slog.Info("direct live mulai", "workspace", cam.slug, "camera", cam.code, "mode", mode, "codec", codec)
 			err := runDirectLiveFFmpeg(cctx, cam.src, cam.dst, mode == "copy")
 			backoff := directLiveBackoff
+			lastErr := ""
 			if cctx.Err() == nil && err != nil {
+				lastErr = clip(err.Error(), 120)
 				// Bila copy gagal cepat, hapus cache codec agar percobaan berikutnya mem-probe ulang.
 				if mode == "copy" && s.Now().Sub(started) < 5*time.Second {
 					s.directLive.dropCodec(cam.id)
@@ -293,6 +346,7 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 			}
 			s.directLive.mu.Lock()
 			p.exited = true
+			p.lastErr = lastErr
 			p.retryAt = s.Now().Add(backoff)
 			s.directLive.mu.Unlock()
 		}(want, proc, pctx)

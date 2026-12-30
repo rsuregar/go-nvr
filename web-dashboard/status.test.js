@@ -33,13 +33,14 @@ test('rtspHost dan guessSubnet membaca IP kamera dan menebak /24 privat', () => 
   assert.equal(guessSubnet([]), '192.168.1.0/24');
 });
 
-test('cameraStatus: nonaktif, offline, live, siap live, merekam, tidak merekam', () => {
+test('cameraStatus: nonaktif, offline, live, siap live, gagal live, merekam, tidak merekam', () => {
   const camera = { is_active: true, recording: true };
   assert.deepEqual(cameraStatus({ is_active: false, live: true, direct_live: true }, { online: true }), { text: 'Nonaktif', tone: 'off' });
   assert.deepEqual(cameraStatus(camera, { online: false }), { text: 'Offline', tone: 'bad' });
   assert.deepEqual(cameraStatus({ is_active: true, live: true }, { online: false }), { text: 'Live', tone: 'good' });
-  assert.deepEqual(cameraStatus({ is_active: true, direct_live: true }, { online: false }), { text: 'Siap live', tone: 'good' });
-  assert.deepEqual(cameraStatus({ is_active: true, direct_live: true }, undefined), { text: 'Siap live', tone: 'good' });
+  assert.deepEqual(cameraStatus({ is_active: true, live_error: 'exit status 8', direct_live: true }, { online: false }), { text: 'Gagal live', tone: 'bad' });
+  assert.deepEqual(cameraStatus({ is_active: true, direct_live: true }, { online: false }), { text: 'Siap live', tone: 'off' });
+  assert.deepEqual(cameraStatus({ is_active: true, direct_live: true }, undefined), { text: 'Siap live', tone: 'off' });
   assert.deepEqual(cameraStatus({ is_active: true, live: true }, undefined), { text: 'Live', tone: 'good' });
   assert.deepEqual(cameraStatus(camera, { online: true }), { text: 'Merekam', tone: 'good' });
   assert.deepEqual(cameraStatus({ is_active: true }, undefined), { text: 'Tidak merekam', tone: 'bad' });

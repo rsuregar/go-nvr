@@ -10,29 +10,56 @@ const SECTIONS = {
   kelompok: { title: 'Kelompok kamera', add: '+ Kelompok baru' },
   bagikan: { title: 'Bagikan akses', add: '+ Beri akses' },
   akun: { title: 'Akun user', add: '+ Akun baru' },
+  server: { title: 'Server & Jaringan', add: '' },
 };
 
 let me;
 let section = 'kelola';
 let building = null; // id gedung yang sedang dibuka
 let target = null; // sasaran yang sedang dilihat di Bagikan akses
-let data = { workspaces: [], cameras: [], groups: [], permissions: [], users: [] };
+let data = { workspaces: [], cameras: [], groups: [], permissions: [], users: [], system: null };
 let request = 0; // untuk mengabaikan muatan lama
+let sysTimer;
 
 // Muatan yang belum selesai tidak boleh menggambar di atas halaman lain (Perangkat memakai wadah yang sama).
 export function leaveManage() {
   request++;
+  clearInterval(sysTimer);
+  sysTimer = null;
 }
 
 export async function loadManage(user, next) {
   me = user;
   if (next !== section) say('');
   section = next;
+  clearInterval(sysTimer);
+  sysTimer = null;
   const current = ++request;
   $('manage-error').textContent = '';
   $('manage-title').textContent = SECTIONS[section].title;
   $('manage-add').textContent = SECTIONS[section].add;
   $('manage-add').hidden = true;
+  if (section === 'server') {
+    try {
+      const system = await api('/api/system/status');
+      if (current !== request) return;
+      data.system = system;
+      render();
+      sysTimer = setInterval(async () => {
+        if (section !== 'server' || document.hidden) return;
+        try {
+          const fresh = await api('/api/system/status');
+          if (section === 'server' && current === request) {
+            data.system = fresh;
+            render();
+          }
+        } catch {}
+      }, 10_000);
+    } catch (err) {
+      report(err);
+    }
+    return;
+  }
   try {
     const workspaces = (await api('/api/workspaces')).filter((w) => w.can_manage);
     const [cameras, groups, permissions, users] = await Promise.all([
@@ -42,7 +69,7 @@ export async function loadManage(user, next) {
       me.is_super_admin ? api('/api/users') : [],
     ]);
     if (current !== request) return;
-    data = { workspaces, cameras, groups, permissions, users };
+    data = { ...data, workspaces, cameras, groups, permissions, users };
     render();
   } catch (err) {
     report(err);
@@ -50,9 +77,9 @@ export async function loadManage(user, next) {
 }
 
 function render() {
-  const draw = { kelola: drawBuildings, kelompok: drawGroups, bagikan: drawSharing, akun: drawUsers }[section];
+  const draw = { kelola: drawBuildings, kelompok: drawGroups, bagikan: drawSharing, akun: drawUsers, server: drawSystem }[section];
   $('manage-body').replaceChildren(...draw());
-  $('manage-add').hidden = (section !== 'bagikan' && !me.is_super_admin) || (section === 'bagikan' && !data.workspaces.length);
+  $('manage-add').hidden = section === 'server' || (section !== 'bagikan' && !me.is_super_admin) || (section === 'bagikan' && !data.workspaces.length);
 }
 
 $('manage-add').addEventListener('click', () => ({ kelola: addBuilding, kelompok: () => groupDialog(), bagikan: () => permissionDialog(), akun: addUser }[section]()));
@@ -243,7 +270,8 @@ function cameraRow(workspace, camera) {
   const path = `/api/cameras/${camera.id}`;
   const { text, tone } = cameraStatus(camera, workspace.node);
   const name = cell('font-semibold', camera.name);
-  if (camera.last_error) name.append(element('p', 'text-xs font-normal break-all text-bad', camera.last_error));
+  const errText = camera.live_error || camera.last_error;
+  if (errText) name.append(element('p', 'text-xs font-normal break-all text-bad', errText));
   const state = element('span', `inline-flex items-center gap-1.5 whitespace-nowrap ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-muted'}`);
   state.append(dot(tone), text);
   const actions = element('div', 'flex justify-end gap-1');
@@ -259,6 +287,106 @@ function cameraRow(workspace, camera) {
   row.append(name, cell('text-muted', camera.code), cell('', state),
     cell('whitespace-nowrap text-muted', [camera.main_codec, camera.sub_codec].filter(Boolean).join(' / ') || 'belum diketahui'), cell('', actions));
   return row;
+}
+
+// ---- server & jaringan ----
+
+function formatBytes(n) {
+  if (!n) return '0 B';
+  if (n >= 1e9) return `${(n / 1e9).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} GB`;
+  if (n >= 1e6) return `${(n / 1e6).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`;
+  if (n >= 1e3) return `${(n / 1e3).toLocaleString('id-ID', { maximumFractionDigits: 0 })} KB`;
+  return `${n} B`;
+}
+
+function formatDuration(sec) {
+  if (!sec && sec !== 0) return '-';
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  if (d > 0) return `${d}h ${h}j ${m}m`;
+  if (h > 0) return `${h}j ${m}m`;
+  if (m > 0) return `${m}m`;
+  return `${sec}d`;
+}
+
+function metricCard(label, value, sub = '', tone = '') {
+  const card = element('div', 'rounded-[10px] bg-night px-3.5 py-3');
+  card.append(
+    element('div', 'text-xs text-muted', label),
+    element('strong', `mt-0.5 block text-lg tabular-nums ${tone}`, value),
+  );
+  if (sub) card.append(element('div', 'mt-0.5 text-xs text-muted tabular-nums', sub));
+  return card;
+}
+
+function drawSystem() {
+  const sys = data.system;
+  if (!sys) return [element('p', 'text-muted', 'Memuat status server...')];
+  const { host, live, gateways = [] } = sys;
+  const memPct = host.mem_total_bytes ? Math.round((host.mem_used_bytes / host.mem_total_bytes) * 100) : 0;
+  const diskUsed = host.disk_total_bytes >= host.disk_free_bytes ? host.disk_total_bytes - host.disk_free_bytes : 0;
+  const diskPct = host.disk_total_bytes ? Math.round((diskUsed / host.disk_total_bytes) * 100) : 0;
+  const cpuTone = host.cpu_pct >= 85 ? 'text-bad' : host.cpu_pct >= 65 ? 'text-soft' : 'text-good';
+
+  const vpsPanel = element('section', 'panel flex flex-col gap-3 p-4');
+  const vpsHead = element('div', 'flex flex-wrap items-center gap-2');
+  const updated = new Date(sys.collected_at).toLocaleTimeString('id-ID', { timeStyle: 'medium' });
+  vpsHead.append(
+    element('h2', 'mr-auto text-[17px] font-bold', 'VPS & Sumber Daya'),
+    element('span', 'text-xs text-muted tabular-nums', `Diperbarui ${updated} · otomatis tiap 10d`),
+    button('Segarkan', () => reload()),
+  );
+  const vpsGrid = element('div', 'grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-2.5');
+  vpsGrid.append(
+    metricCard('CPU', `${host.cpu_pct.toFixed(1)}%`, `${host.cores} vCPU · load ${host.load1.toFixed(2)} / ${host.load5.toFixed(2)} / ${host.load15.toFixed(2)}`, cpuTone),
+    metricCard('RAM terpakai', `${memPct}%`, `${formatBytes(host.mem_used_bytes)} / ${formatBytes(host.mem_total_bytes)} (${formatBytes(host.mem_avail_bytes)} bebas)`, memPct >= 85 ? 'text-bad' : ''),
+    metricCard('Disk kosong', formatBytes(host.disk_free_bytes), `${diskPct}% terpakai dari ${formatBytes(host.disk_total_bytes)}`, diskPct >= 85 ? 'text-bad' : 'text-good'),
+    metricCard('Uptime', formatDuration(host.uptime_seconds), 'Server VPS aktif'),
+  );
+  vpsPanel.append(vpsHead, vpsGrid);
+
+  const livePanel = element('section', 'panel flex flex-col gap-3 p-4');
+  livePanel.append(element('h2', 'text-[17px] font-bold', 'DirectLive NETRA'));
+  const liveGrid = element('div', 'grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5');
+  liveGrid.append(
+    metricCard('Stream aktif', `${live.active_total} / ${live.max_total}`, `${live.ffmpeg_count} ffmpeg · ${formatBytes(live.ffmpeg_rss_bytes)} RAM`),
+    metricCard('Copy H.264', String(live.active_copy), 'Tanpa transcode (<0,3% CPU)', 'text-good'),
+    metricCard('Transcode HEVC', `${live.active_transcode} / ${live.max_transcode}`, '-threads 1 ringan', live.active_transcode >= live.max_transcode ? 'text-bad' : ''),
+    metricCard('Bermasalah', String(live.active_error), live.active_error ? 'Cek kamera di tab Gedung' : 'Semua sehat', live.active_error ? 'text-bad' : 'text-good'),
+  );
+  livePanel.append(liveGrid);
+
+  const gwPanel = element('section', 'panel px-4 pt-3 pb-3.5');
+  const gwHead = element('div', 'mb-2 flex flex-wrap items-center gap-2');
+  gwHead.append(
+    element('h2', 'mr-auto text-[17px] font-bold', 'Gateway WireGuard'),
+    element('span', 'text-xs text-muted', sys.wg_available ? 'Data live wg0 + ICMP ping' : 'Data ping aktif (wg0 belum diizinkan baca)'),
+  );
+  const rows = gateways.map((gw) => {
+    const tr = element('tr', '');
+    const state = element('span', `inline-flex items-center gap-1.5 whitespace-nowrap ${gw.online ? 'text-good' : 'text-bad'}`);
+    state.append(dot(gw.online ? 'good' : 'bad'), gw.online ? 'Online' : 'Offline');
+    const netCell = cell('', element('span', 'font-mono text-xs', gw.wireguard_ip));
+    if (gw.camera_subnet) netCell.append(element('div', 'font-mono text-xs text-muted', gw.camera_subnet));
+    const hs = gw.handshake_age_sec != null ? formatDuration(gw.handshake_age_sec) + ' lalu' : '-';
+    const rtt = gw.rtt_ms != null ? `${gw.rtt_ms.toFixed(1)} ms` : '-';
+    const traffic = sys.wg_available ? `${formatBytes(gw.rx_bytes)} / ${formatBytes(gw.tx_bytes)}` : '-';
+    const cams = `${gw.cameras_live}/${gw.cameras_active} live${gw.cameras_error ? ` · ${gw.cameras_error} gagal` : ''}`;
+    tr.append(
+      cell('font-semibold', gw.name),
+      netCell,
+      cell('', state),
+      cell('font-mono text-xs tabular-nums', rtt),
+      cell('text-xs text-muted tabular-nums', hs),
+      cell('text-xs text-muted tabular-nums', traffic),
+      cell(`text-xs tabular-nums ${gw.cameras_error ? 'text-bad' : 'text-soft'}`, cams),
+    );
+    return tr;
+  });
+  gwPanel.append(gwHead, rows.length ? table(['Gedung', 'IP / Subnet', 'Status', 'Latensi', 'Handshake', 'RX / TX', 'Kamera'], rows, 'sm:min-w-[720px]') : element('p', 'text-muted', 'Belum ada gedung dengan IP WireGuard.'));
+
+  return [vpsPanel, livePanel, gwPanel];
 }
 
 function cameraDialog(workspace, camera, prefill = {}) {

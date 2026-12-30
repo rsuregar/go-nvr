@@ -154,7 +154,7 @@ async function start() {
     $('account-email').textContent = state.me.email;
     $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
     $('manage-link').hidden = !state.me.can_manage;
-    $('users-link').hidden = $('groups-link').hidden = !state.me.is_super_admin;
+    $('users-link').hidden = $('groups-link').hidden = $('system-link').hidden = !state.me.is_super_admin;
     $('storage-off').hidden = !state.me.storage_off;
     await route();
   } catch (err) {
@@ -169,8 +169,8 @@ async function start() {
 // ---- halaman ----
 
 const WATCH = ['pantau', 'multi', 'rekaman'];
-const MANAGE = ['kelola', 'kelompok', 'bagikan', 'akun'];
-const ROOT_ONLY = ['kelompok', 'akun'];
+const MANAGE = ['kelola', 'kelompok', 'bagikan', 'akun', 'server'];
+const ROOT_ONLY = ['kelompok', 'akun', 'server'];
 
 function currentPage() {
   const page = location.hash.slice(1);

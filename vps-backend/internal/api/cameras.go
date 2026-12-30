@@ -126,6 +126,7 @@ func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
 		Recording       bool       `json:"recording,omitempty"`
 		Live            bool       `json:"live,omitempty"`
 		DirectLive      bool       `json:"direct_live,omitempty"`
+		LiveError       string     `json:"live_error,omitempty"`
 		LastRecordingAt *time.Time `json:"last_recording_at,omitempty"`
 		MainCodec       string     `json:"main_codec,omitempty"`
 		SubCodec        string     `json:"sub_codec,omitempty"`
@@ -149,8 +150,13 @@ func (s *Server) cameras(w http.ResponseWriter, r *http.Request) {
 		if !g.View(ws.ID, v.ID) {
 			continue
 		}
+		isLive := v.IsActive && live[ws.Slug+"/"+v.Code]
+		liveErr := ""
+		if directReady && v.IsActive && !isLive {
+			liveErr = s.directLive.errorFor(v.ID)
+		}
 		it := item{ID: v.ID, Code: v.Code, Name: v.Name, IsActive: v.IsActive, CanDownload: g.Download(ws.ID, v.ID),
-			Live: v.IsActive && live[ws.Slug+"/"+v.Code], DirectLive: directReady && v.IsActive, MainCodec: v.MainCodec, SubCodec: v.SubCodec}
+			Live: isLive, DirectLive: directReady && v.IsActive, LiveError: liveErr, MainCodec: v.MainCodec, SubCodec: v.SubCodec}
 		if !v.LastRecordingAt.IsZero() {
 			it.LastRecordingAt = &v.LastRecordingAt
 			it.Recording = now.Sub(v.LastRecordingAt) <= recordingFresh

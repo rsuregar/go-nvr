@@ -38,6 +38,7 @@ type Server struct {
 	previewSlots chan struct{}
 	ruijie       ruijieClient
 	directLive   directLiveManager
+	sys          systemCache
 	clips        atomic.Int32 // klip yang sedang disusun
 	loginMu      sync.Mutex
 	accountLimit *auth.Limiter // per akun dan alamat
@@ -64,6 +65,7 @@ func (s *Server) routes() []route {
 		{"POST /api/auth/login", s.login},
 		{"POST /api/auth/logout", s.logout},
 		{"GET /api/me", s.requireUser(s.me)},
+		{"GET /api/system/status", s.requireRoot(s.systemStatus)},
 		{"GET /api/me/devices", s.requireUser(s.myDevices)},
 		{"DELETE /api/me/devices/{id}", s.requireUser(s.revokeMyDevice)},
 		{"POST /api/auth/password-link", s.usePasswordLink},
