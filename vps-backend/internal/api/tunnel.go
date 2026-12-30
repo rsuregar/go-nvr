@@ -12,8 +12,8 @@ import (
 )
 
 type edgeTunnels struct {
-	mu    sync.Mutex
-	byWS  map[int64]map[net.Conn]struct{}
+	mu   sync.Mutex
+	byWS map[int64]map[net.Conn]struct{}
 }
 
 func (t *edgeTunnels) add(wsID int64, c net.Conn) {

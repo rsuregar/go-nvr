@@ -85,3 +85,18 @@ func TestEdgeTunnelsCloseAll(t *testing.T) {
 		t.Errorf("expected workspace 2 tunnel to remain open: %v", err)
 	}
 }
+
+func TestValidRTSPAllowLoopback(t *testing.T) {
+	if validRTSP("rtsp://127.0.0.1:18554/ch1/main") {
+		t.Fatal("default validRTSP must reject loopback")
+	}
+	if !validRTSPAddr("rtsp://127.0.0.1:18554/ch1/main", true) {
+		t.Fatal("validRTSPAddr(..., true) must allow loopback IP for local E2E")
+	}
+	if validRTSPAddr("rtsp://169.254.169.254/latest/meta-data", true) {
+		t.Fatal("validRTSPAddr(..., true) must still reject link-local")
+	}
+	if validRTSPAddr("rtsp://0.0.0.0:554/ch1/main", true) {
+		t.Fatal("validRTSPAddr(..., true) must still reject unspecified")
+	}
+}

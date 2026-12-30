@@ -84,7 +84,7 @@ hash=$(htpasswd -nbBC 12 x "$password" | cut -d: -f2)
 sql cctv -e "insert into users(name,email,password_hash,is_super_admin) values('Admin Tes','$email','$hash',1)"
 
 export DB_DSN="root@unix($TEST_DB_SOCKET)/cctv" LISTEN_ADDR="127.0.0.1:$web_port" \
-  WEB_DIR="$root/web-dashboard/public" COOKIE_SECURE=false DRIVE_ROOT_NAME="$rootname"
+  WEB_DIR="$root/web-dashboard/public" COOKIE_SECURE=false ALLOW_LOOPBACK_RTSP=1 DRIVE_ROOT_NAME="$rootname"
 if [ -z "$real" ]; then
   export DRIVE_FAKE_URL="http://127.0.0.1:$drive_port"
   "$work/fakedrive" -addr "127.0.0.1:$drive_port" >"$work/drive.log" 2>&1 &

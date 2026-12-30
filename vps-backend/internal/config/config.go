@@ -17,24 +17,25 @@ const MaxRetentionDays = 3650
 const telegramAPI = "https://api.telegram.org"
 
 type Config struct {
-	DBDSN           string
-	ListenAddr      string
-	WebDir          string
-	CookieSecure    bool
-	DriveClientFile string
-	DriveTokenFile  string
-	DriveRootName   string
-	DriveOff        bool   // dipasang sebelum Drive disambungkan: rekaman tidak disimpan
-	DriveFakeURL    string // hanya untuk tes, wajib loopback
-	RetentionDays   int
-	LivePublishURL  string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
-	MediaMTXAPI     string // untuk memutus penonton; wajib loopback
-	MediaMTXHLS     string // diisi: server sendiri yang meneruskan /live/ (tanpa Caddy); wajib loopback
-	MediaMTXWebRTC  string // sama, untuk /webrtc/
-	LiveTunnel      bool   // STB menyiarkan lewat HTTPS, bukan lewat WireGuard
-	LiveTunnelAddr  string // host:port server untuk STB, melewati CDN; kosong berarti alamat biasa
-	LiveTunnelPin   string // SHA-256 sertifikat di alamat itu, heksadesimal
-	LiveSecret      string // diisi: MediaMTX tidak memercayai siapa pun tanpa ini (server bersama)
+	DBDSN             string
+	ListenAddr        string
+	WebDir            string
+	CookieSecure      bool
+	AllowLoopbackRTSP bool // hanya untuk uji E2E lokal tanpa HTTPS (wajib COOKIE_SECURE=false)
+	DriveClientFile   string
+	DriveTokenFile    string
+	DriveRootName     string
+	DriveOff          bool   // dipasang sebelum Drive disambungkan: rekaman tidak disimpan
+	DriveFakeURL      string // hanya untuk tes, wajib loopback
+	RetentionDays     int
+	LivePublishURL    string // rtsp://IP-WireGuard-VPS:8554; kosong berarti live dimatikan
+	MediaMTXAPI       string // untuk memutus penonton; wajib loopback
+	MediaMTXHLS       string // diisi: server sendiri yang meneruskan /live/ (tanpa Caddy); wajib loopback
+	MediaMTXWebRTC    string // sama, untuk /webrtc/
+	LiveTunnel        bool   // STB menyiarkan lewat HTTPS, bukan lewat WireGuard
+	LiveTunnelAddr    string // host:port server untuk STB, melewati CDN; kosong berarti alamat biasa
+	LiveTunnelPin     string // SHA-256 sertifikat di alamat itu, heksadesimal
+	LiveSecret        string // diisi: MediaMTX tidak memercayai siapa pun tanpa ini (server bersama)
 
 	TelegramToken  string // kosong berarti tanpa peringatan
 	TelegramChatID string
@@ -49,6 +50,9 @@ func Load() (Config, error) {
 	}
 	if v := os.Getenv("DRIVE_OFF"); v != "" && v != "0" && v != "1" {
 		return c, errors.New("DRIVE_OFF diisi 1 atau 0")
+	}
+	if c.AllowLoopbackRTSP && c.CookieSecure {
+		return c, errors.New("ALLOW_LOOPBACK_RTSP hanya boleh dipakai bersama COOKIE_SECURE=false")
 	}
 	if c.DriveFakeURL != "" && !isLoopback(c.DriveFakeURL) {
 		return c, errors.New("DRIVE_FAKE_URL hanya boleh ke mesin ini")
@@ -103,26 +107,27 @@ func Load() (Config, error) {
 // Read membaca pengaturan tanpa memeriksanya, untuk perintah yang tidak memakai database.
 func Read() Config {
 	return Config{
-		DBDSN:           os.Getenv("DB_DSN"),
-		ListenAddr:      env("LISTEN_ADDR", "127.0.0.1:8080"),
-		WebDir:          os.Getenv("WEB_DIR"),
-		CookieSecure:    os.Getenv("COOKIE_SECURE") != "false",
-		DriveClientFile: env("DRIVE_CLIENT_FILE", "client_secret.json"),
-		DriveTokenFile:  env("DRIVE_TOKEN_FILE", "token.json"),
-		DriveRootName:   env("DRIVE_ROOT_NAME", "NETRA"),
-		DriveFakeURL:    os.Getenv("DRIVE_FAKE_URL"),
-		DriveOff:        os.Getenv("DRIVE_OFF") == "1",
-		LivePublishURL:  os.Getenv("LIVE_PUBLISH_URL"),
-		MediaMTXAPI:     os.Getenv("MEDIAMTX_API"),
-		MediaMTXHLS:     os.Getenv("MEDIAMTX_HLS"),
-		MediaMTXWebRTC:  os.Getenv("MEDIAMTX_WEBRTC"),
-		LiveTunnel:      os.Getenv("LIVE_TUNNEL") == "1",
-		LiveTunnelAddr:  os.Getenv("LIVE_TUNNEL_ADDR"),
-		LiveTunnelPin:   os.Getenv("LIVE_TUNNEL_PIN"),
-		LiveSecret:      os.Getenv("LIVE_SECRET"),
-		TelegramToken:   os.Getenv("TELEGRAM_TOKEN"),
-		TelegramChatID:  os.Getenv("TELEGRAM_CHAT_ID"),
-		TelegramAPI:     env("TELEGRAM_API", telegramAPI),
+		DBDSN:             os.Getenv("DB_DSN"),
+		ListenAddr:        env("LISTEN_ADDR", "127.0.0.1:8080"),
+		WebDir:            os.Getenv("WEB_DIR"),
+		CookieSecure:      os.Getenv("COOKIE_SECURE") != "false",
+		AllowLoopbackRTSP: os.Getenv("ALLOW_LOOPBACK_RTSP") == "1",
+		DriveClientFile:   env("DRIVE_CLIENT_FILE", "client_secret.json"),
+		DriveTokenFile:    env("DRIVE_TOKEN_FILE", "token.json"),
+		DriveRootName:     env("DRIVE_ROOT_NAME", "NETRA"),
+		DriveFakeURL:      os.Getenv("DRIVE_FAKE_URL"),
+		DriveOff:          os.Getenv("DRIVE_OFF") == "1",
+		LivePublishURL:    os.Getenv("LIVE_PUBLISH_URL"),
+		MediaMTXAPI:       os.Getenv("MEDIAMTX_API"),
+		MediaMTXHLS:       os.Getenv("MEDIAMTX_HLS"),
+		MediaMTXWebRTC:    os.Getenv("MEDIAMTX_WEBRTC"),
+		LiveTunnel:        os.Getenv("LIVE_TUNNEL") == "1",
+		LiveTunnelAddr:    os.Getenv("LIVE_TUNNEL_ADDR"),
+		LiveTunnelPin:     os.Getenv("LIVE_TUNNEL_PIN"),
+		LiveSecret:        os.Getenv("LIVE_SECRET"),
+		TelegramToken:     os.Getenv("TELEGRAM_TOKEN"),
+		TelegramChatID:    os.Getenv("TELEGRAM_CHAT_ID"),
+		TelegramAPI:       env("TELEGRAM_API", telegramAPI),
 	}
 }
 

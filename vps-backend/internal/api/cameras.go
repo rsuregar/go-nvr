@@ -23,6 +23,10 @@ const (
 // validRTSP tidak memakai url.Parse: kode kamera boleh berisi '@' dan '/'.
 // Alamat loopback, unspecified, link-local, dan localhost ditolak untuk mencegah SSRF.
 func validRTSP(u string) bool {
+	return validRTSPAddr(u, false)
+}
+
+func validRTSPAddr(u string, allowLoopback bool) bool {
 	rest, ok := strings.CutPrefix(u, "rtsp://")
 	if !ok || len(u) > maxRTSPURL || strings.ContainsFunc(u, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return false
@@ -63,7 +67,7 @@ func validRTSP(u string) bool {
 	}
 	if addr, err := netip.ParseAddr(host); err == nil {
 		addr = addr.Unmap()
-		if addr.IsLoopback() || addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+		if (addr.IsLoopback() && !allowLoopback) || addr.IsUnspecified() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
 			return false
 		}
 	}
@@ -156,19 +160,19 @@ type cameraInput struct {
 }
 
 // apply menyalin masukan yang sah ke c; hasil bukan kosong adalah jenis kesalahannya.
-func (in cameraInput) apply(c *store.Camera) string {
+func (in cameraInput) apply(c *store.Camera, allowLoopback bool) string {
 	if in.Name != nil {
 		if c.Name = strings.TrimSpace(*in.Name); !validName(c.Name) {
 			return "invalid_name"
 		}
 	}
 	if in.RTSPURL != nil {
-		if c.RTSPURL = *in.RTSPURL; !validRTSP(c.RTSPURL) {
+		if c.RTSPURL = *in.RTSPURL; !validRTSPAddr(c.RTSPURL, allowLoopback) {
 			return "invalid_rtsp_url"
 		}
 	}
 	if in.SubURL != nil {
-		if c.RTSPSubURL = *in.SubURL; c.RTSPSubURL != "" && !validRTSP(c.RTSPSubURL) {
+		if c.RTSPSubURL = *in.SubURL; c.RTSPSubURL != "" && !validRTSPAddr(c.RTSPSubURL, allowLoopback) {
 			return "invalid_rtsp_url"
 		}
 	}
@@ -205,7 +209,7 @@ func (s *Server) createCamera(w http.ResponseWriter, r *http.Request) {
 	}
 	cam := store.Camera{WorkspaceID: ws.ID, Code: in.Code, IsActive: true}
 	in.IsActive = nil // kamera baru selalu aktif
-	if kind := in.apply(&cam); kind != "" {
+	if kind := in.apply(&cam, s.Cfg.AllowLoopbackRTSP); kind != "" {
 		fail(w, http.StatusBadRequest, kind)
 		return
 	}
@@ -226,7 +230,7 @@ func (s *Server) updateCamera(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if kind := in.apply(&cam); kind != "" {
+	if kind := in.apply(&cam, s.Cfg.AllowLoopbackRTSP); kind != "" {
 		fail(w, http.StatusBadRequest, kind)
 		return
 	}

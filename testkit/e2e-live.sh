@@ -70,7 +70,7 @@ sql cctv -e "insert into users(name,email,password_hash,is_super_admin) values('
 pids+=("$!")
 until_ok 5 "Drive palsu tidak menyala" listening $drive
 DB_DSN="root@unix($TEST_DB_SOCKET)/cctv" LISTEN_ADDR="127.0.0.1:$api" WEB_DIR="$root/web-dashboard/public" \
-  COOKIE_SECURE=false DRIVE_FAKE_URL="http://127.0.0.1:$drive" \
+  COOKIE_SECURE=false ALLOW_LOOPBACK_RTSP=1 DRIVE_FAKE_URL="http://127.0.0.1:$drive" \
   LIVE_PUBLISH_URL="rtsp://127.0.0.1:$rtsp" MEDIAMTX_API="http://127.0.0.1:$mtxapi" \
   MEDIAMTX_HLS="${netra:+http://127.0.0.1:$hls}" MEDIAMTX_WEBRTC="${netra:+http://127.0.0.1:$whep}" \
   LIVE_TUNNEL="$netra" LIVE_SECRET="${netra:+$secret}" \

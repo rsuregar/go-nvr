@@ -29,3 +29,16 @@ func TestTunnelNeedsLocalMediaMTX(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowLoopbackRTSPRequiresInsecureCookie(t *testing.T) {
+	t.Setenv("DB_DSN", "x")
+	t.Setenv("ALLOW_LOOPBACK_RTSP", "1")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected error when ALLOW_LOOPBACK_RTSP=1 with COOKIE_SECURE=true")
+	}
+	t.Setenv("COOKIE_SECURE", "false")
+	c, err := Load()
+	if err != nil || !c.AllowLoopbackRTSP {
+		t.Fatalf("expected AllowLoopbackRTSP=true with COOKIE_SECURE=false, got %+v, err=%v", c, err)
+	}
+}
