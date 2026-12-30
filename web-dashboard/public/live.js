@@ -256,8 +256,8 @@ function render() {
     box.style.marginInline = '';
     box.style.alignContent = 'stretch';
     box.style.overflowY = '';
-  } else if (portrait.matches) {
-    const gap = state.size <= 4 ? 12 : 10;
+  } else {
+    const gap = state.size <= 4 ? 16 : 14;
     box.style.gridTemplateRows = '';
     box.style.gridAutoRows = 'max-content';
     box.style.gap = `${gap}px`;
@@ -268,18 +268,6 @@ function render() {
     box.style.marginInline = '';
     box.style.alignContent = 'start';
     box.style.overflowY = 'auto';
-  } else {
-    const gap = state.size <= 4 ? 16 : 12;
-    box.style.gridTemplateRows = `repeat(${shape.rows}, minmax(0, 1fr))`;
-    box.style.gridAutoRows = '';
-    box.style.gap = `${gap}px`;
-    box.style.padding = '8px 6px 10px';
-    box.style.scrollPadding = '10px 6px 12px';
-    box.style.maxWidth = '';
-    box.style.width = '100%';
-    box.style.marginInline = '';
-    box.style.alignContent = 'stretch';
-    box.style.overflowY = '';
   }
   box.toggleAttribute('data-compact', state.focus === null && state.size > 6);
 
@@ -311,8 +299,8 @@ function render() {
     tile.status.classList.toggle('bg-bad', !healthy);
     tile.el.toggleAttribute('data-selected', camera.id === state.selected);
     tile.el.style.gridColumn = tile.el.style.gridRow = shape.big && i === 0 ? 'span 2' : 'auto';
-    // Portrait mobile memakai 16:9 agar tinggi kartu rapi; desktop mengisi penuh dinding NVR tanpa margin kosong.
-    tile.screen.style.aspectRatio = portrait.matches && state.focus === null && !(shape.big && i === 0) ? '16 / 9' : '';
+    // Kunci rasio video ke 16:9 penuh lebar tanpa margin kosong atau bingkai hitam.
+    tile.screen.style.aspectRatio = state.focus === null && !(shape.big && i === 0) ? '16 / 9' : '';
     if (state.held === camera.id) {
       tile.video.dataset.held = '1';
       tile.video.pause();
