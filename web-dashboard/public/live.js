@@ -150,6 +150,7 @@ function iconButton(paths, label, onClick, className = '') {
 function createTile(camera) {
   const label = `${camera.workspace.name} / ${camera.name}`;
   const el = element('div', 'group @container panel flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl data-selected:ring-2 data-selected:ring-accent');
+  el.dataset.cameraId = String(camera.id);
   const head = element('div', 'flex h-[38px] min-w-0 shrink-0 items-center gap-1.5 pr-1 pl-2.5 in-data-compact:h-8');
   const status = dot('good');
   const title = element('span', 'min-w-0 flex-1 truncate font-semibold in-data-compact:text-[11px]');
@@ -331,8 +332,14 @@ function turn(step) {
   render();
 }
 
+let dblFullscreen = false;
+
 function back() {
   state.focus = null;
+  if (dblFullscreen && document.fullscreenElement) {
+    dblFullscreen = false;
+    document.exitFullscreen?.().catch?.(() => {});
+  }
   render();
 }
 
@@ -353,7 +360,29 @@ $('live-prev').addEventListener('click', () => turn(-1));
 $('live-next').addEventListener('click', () => turn(1));
 $('live-back').addEventListener('click', back);
 $('live-full').addEventListener('click', () => $('live-stage').requestFullscreen?.());
-$('live-grid').addEventListener('dblclick', () => (document.fullscreenElement ? document.exitFullscreen() : $('live-stage').requestFullscreen?.()));
+$('live-grid').addEventListener('dblclick', (e) => {
+  if (e.target.closest('button')) return;
+  if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch?.(() => {});
+    return;
+  }
+  const tileEl = e.target.closest('[data-camera-id]');
+  if (!tileEl) return;
+  const id = Number(tileEl.dataset.cameraId);
+  if (!Number.isFinite(id)) return;
+  state.focus = id;
+  state.selected = id;
+  state.held = null;
+  dblFullscreen = true;
+  render();
+  $('live-stage').requestFullscreen?.()?.catch?.(() => {});
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && dblFullscreen) {
+    dblFullscreen = false;
+    if (state.focus !== null) back();
+  }
+});
 portrait.addEventListener('change', render);
 
 document.addEventListener('keydown', (e) => {
