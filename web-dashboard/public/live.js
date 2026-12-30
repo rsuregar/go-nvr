@@ -181,7 +181,7 @@ function createTile(camera) {
   screen.addEventListener('keydown', (e) => e.key === 'Enter' && open());
   el.append(head, screen);
 
-  const tile = { el, video, clock, status, zone: camera.workspace.timezone, key: tileKey(camera) };
+  const tile = { el, screen, video, clock, status, zone: camera.workspace.timezone, key: tileKey(camera) };
   // Di kotak sempit dipakai kalimat pendek supaya tidak bertumpuk.
   const say = (text, short = text) => message.replaceChildren(...(text
     ? [element('span', '@max-[10rem]:hidden', text), element('span', 'hidden @max-[10rem]:inline', short)] : []));
@@ -220,16 +220,28 @@ function render() {
   const box = $('live-grid');
   const shape = state.focus !== null ? { cols: 1, rows: 1, big: false } : grid(state.size, portrait.matches);
   box.style.gridTemplateColumns = `repeat(${shape.cols}, minmax(0, 1fr))`;
-  box.style.gridTemplateRows = `repeat(${shape.rows}, minmax(0, 1fr))`;
+  if (state.focus !== null) {
+    box.style.gridTemplateRows = 'minmax(0, 1fr)';
+    box.style.alignContent = 'stretch';
+    box.style.overflowY = '';
+  } else {
+    box.style.gridTemplateRows = '';
+    box.style.gridAutoRows = 'max-content';
+    box.style.alignContent = 'start';
+    box.style.overflowY = 'auto';
+  }
   box.toggleAttribute('data-compact', state.focus === null && state.size > 6);
   list.forEach((camera, i) => {
     let tile = tiles.get(camera.id);
     if (!tile) tiles.set(camera.id, (tile = createTile(camera)));
     tile.video.muted = state.focus !== camera.id;
-    tile.status.classList.toggle('bg-good', !!camera.recording);
-    tile.status.classList.toggle('bg-bad', !camera.recording);
+    const healthy = !!(camera.recording || camera.live || camera.direct_live);
+    tile.status.classList.toggle('bg-good', healthy);
+    tile.status.classList.toggle('bg-bad', !healthy);
     tile.el.toggleAttribute('data-selected', camera.id === state.selected);
     tile.el.style.gridColumn = tile.el.style.gridRow = shape.big && i === 0 ? 'span 2' : 'auto';
+    // Kunci rasio video ke 16:9 di mode grid agar tidak gepeng atau berbingkai hitam.
+    tile.screen.style.aspectRatio = state.focus === null && !(shape.big && i === 0) ? '16 / 9' : '';
     if (box.children[i] !== tile.el) box.insertBefore(tile.el, box.children[i] ?? null);
     if (state.held === camera.id) {
       tile.video.dataset.held = '1';
