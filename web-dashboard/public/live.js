@@ -14,8 +14,10 @@ let idle = false;
 
 const MODES = { pantau: { size: 6, title: 'Pantau kamera' }, multi: { size: 16, title: 'Multikamera' } };
 const HOURS = 6;
+const POOL_MAX = 16;      // simpan maks. 16 stream hangat saat pindah tab filter
+const POOL_TTL = 120_000; // tutup otomatis stream tersembunyi setelah 2 menit
 const portrait = matchMedia('(orientation: portrait)');
-const tiles = new Map(); // id kamera -> kotak yang sedang diputar
+const tiles = new Map(); // id kamera -> { ..., hiddenAt }
 const state = {
   all: [], cameras: [], groups: [], choices: [], scope: localStorage.getItem('pantau.scope') ?? '',
   mode: null, page: 0, size: MODES.pantau.size, focus: null, selected: null, held: null,
@@ -210,13 +212,38 @@ function render() {
 
   const list = visible();
   const wanted = new Map(list.map((c) => [c.id, tileKey(c)]));
-  // Hanya kamera yang tampak yang diputar (PRD 8.1).
+  const now = Date.now();
+  const keepWarm = !!state.mode && !idle && !document.hidden;
+  const activeIDs = new Set(state.all.map((c) => c.id));
+
+  // Tutup langsung bila keluar dari Pantau/Multikamera, idle, tab disembunyikan, atau kamera berubah/dihapus.
+  // Saat hanya pindah tab filter (Semua/Gedung/Kelompok), simpan stream tetap hangat tanpa reconnect.
   for (const [id, tile] of tiles) {
-    if (wanted.get(id) === tile.key) continue;
-    tile.stop();
-    tile.el.remove();
-    tiles.delete(id);
+    const cam = state.all.find((c) => c.id === id);
+    const invalid = !keepWarm || !activeIDs.has(id) || (cam && tileKey(cam) !== tile.key);
+    const inView = wanted.has(id);
+    if (inView) tile.hiddenAt = 0;
+    else if (!tile.hiddenAt) tile.hiddenAt = now;
+
+    if (invalid || (!inView && now - tile.hiddenAt > POOL_TTL)) {
+      tile.stop();
+      tile.el.remove();
+      tiles.delete(id);
+    }
   }
+  // Batasi total stream hangat agar memori & upload tetap terkendali.
+  if (tiles.size > POOL_MAX) {
+    const cold = [...tiles.entries()]
+      .filter(([id]) => !wanted.has(id))
+      .sort((a, b) => a[1].hiddenAt - b[1].hiddenAt);
+    for (const [id, tile] of cold) {
+      if (tiles.size <= POOL_MAX) break;
+      tile.stop();
+      tile.el.remove();
+      tiles.delete(id);
+    }
+  }
+
   const box = $('live-grid');
   const shape = state.focus !== null ? { cols: 1, rows: 1, big: false } : grid(state.size, portrait.matches);
   box.style.gridTemplateColumns = `repeat(${shape.cols}, minmax(0, 1fr))`;
@@ -236,9 +263,29 @@ function render() {
     box.style.overflowY = 'auto';
   }
   box.toggleAttribute('data-compact', state.focus === null && state.size > 6);
+
+  // Sembunyikan tile yang sedang tidak di tab aktif tanpa memindahkan node <video> di DOM.
+  for (const [id, tile] of tiles) {
+    if (!wanted.has(id)) {
+      tile.el.hidden = true;
+      tile.video.muted = true;
+      tile.el.style.gridColumn = '';
+      tile.el.style.gridRow = '';
+      tile.el.style.order = '';
+      tile.el.removeAttribute('data-selected');
+    }
+  }
+
   list.forEach((camera, i) => {
     let tile = tiles.get(camera.id);
-    if (!tile) tiles.set(camera.id, (tile = createTile(camera)));
+    if (!tile) {
+      tile = createTile(camera);
+      tile.hiddenAt = 0;
+      tiles.set(camera.id, tile);
+      box.append(tile.el);
+    }
+    tile.el.hidden = false;
+    tile.el.style.order = String(i);
     tile.video.muted = state.focus !== camera.id;
     const healthy = !!(camera.recording || camera.live || camera.direct_live);
     tile.status.classList.toggle('bg-good', healthy);
@@ -247,7 +294,6 @@ function render() {
     tile.el.style.gridColumn = tile.el.style.gridRow = shape.big && i === 0 ? 'span 2' : 'auto';
     // Kunci rasio video ke 16:9 di mode grid agar tidak gepeng atau berbingkai hitam.
     tile.screen.style.aspectRatio = state.focus === null && !(shape.big && i === 0) ? '16 / 9' : '';
-    if (box.children[i] !== tile.el) box.insertBefore(tile.el, box.children[i] ?? null);
     if (state.held === camera.id) {
       tile.video.dataset.held = '1';
       tile.video.pause();
