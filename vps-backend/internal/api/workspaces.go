@@ -51,6 +51,19 @@ type nodeJSON struct {
 	store.NodeData
 }
 
+// parseCameraSubnet menerima kosong atau CIDR IPv4 privat (/24 sampai /32) dalam bentuk baku.
+func parseCameraSubnet(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", true
+	}
+	p, ok := parseScanSubnet(s)
+	if !ok {
+		return "", false
+	}
+	return p.String(), true
+}
+
 func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 	list, err := s.Store.Workspaces(r.Context())
 	if err != nil {
@@ -58,13 +71,14 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type item struct {
-		ID        int64     `json:"id"`
-		Slug      string    `json:"slug"`
-		Name      string    `json:"name"`
-		Timezone  string    `json:"timezone"`
-		CanManage bool      `json:"can_manage"`
-		IP        string    `json:"wireguard_ip,omitempty"` // hanya untuk Super Admin
-		Node      *nodeJSON `json:"node,omitempty"`         // keadaan STB, hanya untuk pengelola
+		ID           int64     `json:"id"`
+		Slug         string    `json:"slug"`
+		Name         string    `json:"name"`
+		Timezone     string    `json:"timezone"`
+		CanManage    bool      `json:"can_manage"`
+		IP           string    `json:"wireguard_ip,omitempty"`  // hanya untuk Super Admin
+		CameraSubnet string    `json:"camera_subnet,omitempty"` // hanya untuk pengelola
+		Node         *nodeJSON `json:"node,omitempty"`          // keadaan STB, hanya untuk pengelola
 	}
 	g := current(r).grants
 	out := []item{}
@@ -77,6 +91,7 @@ func (s *Server) workspaces(w http.ResponseWriter, r *http.Request) {
 			it.IP = v.WireGuardIP
 		}
 		if it.CanManage {
+			it.CameraSubnet = v.CameraSubnet
 			switch n, err := s.Store.Node(r.Context(), v.ID); {
 			case err == nil:
 				it.Node = &nodeJSON{s.Now().Sub(n.LastSeenAt) <= nodeOnline, n.LastSeenAt, n.Data}
@@ -94,6 +109,7 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Slug, Name, Timezone string
 		WireGuardIP          string `json:"wireguard_ip"`
+		CameraSubnet         string `json:"camera_subnet"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -104,9 +120,13 @@ func (s *Server) createWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	ip, ipOK := parseIP(in.WireGuardIP)
 	ws.WireGuardIP = ip
+	subnet, subnetOK := parseCameraSubnet(in.CameraSubnet)
+	ws.CameraSubnet = subnet
 	switch {
 	case !ipOK:
 		fail(w, http.StatusBadRequest, "invalid_ip")
+	case !subnetOK:
+		fail(w, http.StatusBadRequest, "invalid_subnet")
 	case !code.MatchString(ws.Slug):
 		fail(w, http.StatusBadRequest, "invalid_slug")
 	case !validName(ws.Name):
@@ -145,6 +165,7 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Name, Timezone *string
 		WireGuardIP    *string `json:"wireguard_ip"`
+		CameraSubnet   *string `json:"camera_subnet"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -168,6 +189,14 @@ func (s *Server) updateWorkspace(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ws.WireGuardIP = ip
+	}
+	if in.CameraSubnet != nil {
+		subnet, ok := parseCameraSubnet(*in.CameraSubnet)
+		if !ok {
+			fail(w, http.StatusBadRequest, "invalid_subnet")
+			return
+		}
+		ws.CameraSubnet = subnet
 	}
 	err = s.Store.UpdateWorkspace(r.Context(), ws)
 	if errors.Is(err, store.ErrIPTaken) {

@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     timezone      VARCHAR(64)  NOT NULL DEFAULT 'Asia/Jakarta',
     edge_key_hash BINARY(32)   NOT NULL UNIQUE,
     wireguard_ip  VARCHAR(45)  NULL, -- satu-satunya alamat yang boleh menyiarkan untuk gedung ini
+    camera_subnet VARCHAR(32)  NULL, -- subnet LAN kamera bawaan saat pindai (CIDR RFC1918 /24-/32)
     created_at    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     UNIQUE KEY uk_wireguard_ip (wireguard_ip)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

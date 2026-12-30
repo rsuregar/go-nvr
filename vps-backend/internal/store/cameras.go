@@ -11,6 +11,7 @@ type Workspace struct {
 	ID                   int64
 	Slug, Name, Timezone string
 	WireGuardIP          string // kosong berarti belum boleh menyiarkan live
+	CameraSubnet         string // subnet LAN kamera bawaan saat pindai (CIDR)
 	EdgeKeyHash          [32]byte
 }
 
@@ -23,8 +24,8 @@ type Camera struct {
 
 func (s *Store) CreateWorkspace(ctx context.Context, w Workspace, edgeKeyHash [32]byte) (int64, error) {
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO workspaces (slug, name, timezone, edge_key_hash, wireguard_ip) VALUES (?, ?, ?, ?, ?)`,
-		w.Slug, w.Name, w.Timezone, edgeKeyHash[:], nullable(w.WireGuardIP))
+		`INSERT INTO workspaces (slug, name, timezone, edge_key_hash, wireguard_ip, camera_subnet) VALUES (?, ?, ?, ?, ?, ?)`,
+		w.Slug, w.Name, w.Timezone, edgeKeyHash[:], nullable(w.WireGuardIP), nullable(w.CameraSubnet))
 	if err != nil {
 		return 0, duplicateWorkspace(err)
 	}
@@ -39,11 +40,11 @@ func duplicateWorkspace(err error) error {
 	return duplicate(err)
 }
 
-const workspaceCols = `SELECT id, slug, name, timezone, COALESCE(wireguard_ip, ''), edge_key_hash FROM workspaces `
+const workspaceCols = `SELECT id, slug, name, timezone, COALESCE(wireguard_ip, ''), COALESCE(camera_subnet, ''), edge_key_hash FROM workspaces `
 
 func scanWorkspace(r scanner) (w Workspace, err error) {
 	var keyHash []byte
-	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone, &w.WireGuardIP, &keyHash)
+	err = r.Scan(&w.ID, &w.Slug, &w.Name, &w.Timezone, &w.WireGuardIP, &w.CameraSubnet, &keyHash)
 	if len(keyHash) == len(w.EdgeKeyHash) {
 		copy(w.EdgeKeyHash[:], keyHash)
 	}
@@ -103,8 +104,8 @@ func nullable(s string) sql.NullString { return sql.NullString{String: s, Valid:
 
 // UpdateWorkspace menyimpan yang bisa diubah; slug tidak pernah berubah.
 func (s *Store) UpdateWorkspace(ctx context.Context, w Workspace) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name = ?, timezone = ?, wireguard_ip = ? WHERE id = ?`,
-		w.Name, w.Timezone, nullable(w.WireGuardIP), w.ID)
+	_, err := s.db.ExecContext(ctx, `UPDATE workspaces SET name = ?, timezone = ?, wireguard_ip = ?, camera_subnet = ? WHERE id = ?`,
+		w.Name, w.Timezone, nullable(w.WireGuardIP), nullable(w.CameraSubnet), w.ID)
 	return duplicateWorkspace(err)
 }
 

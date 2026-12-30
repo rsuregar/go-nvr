@@ -102,12 +102,15 @@ func (c *Client) ScanTask(ctx context.Context) (ScanJob, error) {
 	return out, err
 }
 
-// ReportScan mengirim daftar IP kamera yang membuka port RTSP, atau pesan galat bila gagal.
-func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string, scanErr string) error {
+// ReportScan mengirim daftar IP kamera yang membuka port RTSP beserta metadata opsional, atau pesan galat bila gagal.
+func (c *Client) ReportScan(ctx context.Context, subnet string, hosts []string, info []discover.HostInfo, scanErr string) error {
 	if hosts == nil {
 		hosts = []string{}
 	}
 	body := map[string]any{"mode": "subnet", "subnet": subnet, "hosts": hosts}
+	if len(info) > 0 {
+		body["host_info"] = info
+	}
 	if scanErr != "" {
 		body["error"] = scanErr
 	}

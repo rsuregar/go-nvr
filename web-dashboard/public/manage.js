@@ -128,6 +128,7 @@ function buildingFields(workspace) {
   return [
     { name: 'name', label: 'Nama gedung', value: workspace?.name, required: true },
     { name: 'timezone', label: 'Zona waktu', value: workspace?.timezone ?? 'Asia/Jakarta', required: true },
+    { name: 'camera_subnet', label: 'Subnet kamera (boleh kosong)', value: workspace?.camera_subnet, hint: 'Terisi otomatis saat pindai kamera, contoh 192.168.30.0/24.' },
     { name: 'wireguard_ip', label: 'IP WireGuard STB (boleh kosong)', value: workspace?.wireguard_ip, hint: 'Hanya untuk server yang memakai WireGuard, contoh 10.10.0.11. Server netra tidak memerlukannya.' },
   ];
 }
@@ -153,6 +154,7 @@ function nodeCards(workspace) {
     ['STB', node ? (node.online ? 'Hidup' : 'Mati') : 'Belum terhubung', node ? (node.online ? 'text-good' : 'text-bad') : 'text-muted'],
     ['Disk sisa', node?.disk_total ? `${gigabytes(node.disk_free)} dari ${gigabytes(node.disk_total)}` : '-'],
     ['Antrean unggah', node ? String(node.queue) : '-'],
+    ['Subnet kamera', workspace.camera_subnet || '-'],
     ['IP WireGuard', workspace.wireguard_ip || '-'],
   ];
   const grid = element('div', 'grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2.5');
@@ -294,7 +296,7 @@ function scanDialog(workspace, existingCameras = []) {
   subnetBox.append(element('p', 'text-xs text-muted', 'Memindai port RTSP (554) lewat agen gedung. Hanya menerima subnet IPv4 privat /24 sampai /32.'));
   const subnetInput = element('input', 'field');
   subnetInput.name = 'subnet';
-  subnetInput.value = guessSubnet(existingCameras);
+  subnetInput.value = workspace.camera_subnet || guessSubnet(existingCameras);
   subnetInput.placeholder = '192.168.10.0/24';
   const subnetLabel = element('label', 'flex flex-col gap-1.5 font-semibold');
   subnetLabel.append('Subnet kamera (CIDR)', subnetInput);
@@ -376,6 +378,7 @@ function scanDialog(workspace, existingCameras = []) {
 
   const renderHosts = (st) => {
     const hosts = st.hosts ?? [];
+    const infoByIP = new Map((st.host_info ?? []).map((item) => [item.ip, item]));
     results.replaceChildren();
     if (!hosts.length) {
       setStatus(`Selesai${scanTime(st.updated_at)} — tidak ditemukan perangkat dengan port RTSP (554) terbuka.`, 'muted');
@@ -385,14 +388,20 @@ function scanDialog(workspace, existingCameras = []) {
     for (const ip of hosts) {
       let registered = knownHosts.has(ip);
       const lastOctet = ip.split('.').pop();
+      const info = infoByIP.get(ip) ?? null;
+      const model = info?.name || info?.hardware || '';
+      const meta = [model, info?.mac ? info.mac.toUpperCase() : ''].filter(Boolean).join(' · ');
       const row = element('div', 'flex flex-col gap-2 rounded-lg bg-night px-3 py-2');
       const top = element('div', 'flex flex-wrap items-center justify-between gap-2');
-      const left = element('div', 'flex items-center gap-2');
+      const left = element('div', 'flex flex-col');
+      const headline = element('div', 'flex items-center gap-2');
       const badge = element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru');
-      left.append(element('span', 'font-mono text-sm font-semibold', ip), badge);
+      headline.append(element('span', 'font-mono text-sm font-semibold', ip), badge);
+      left.append(headline);
+      if (meta) left.append(element('span', 'font-mono text-xs text-muted', meta));
       const nameInput = element('input', 'field min-w-0 flex-1');
       nameInput.placeholder = 'Nama kamera';
-      nameInput.value = `Kamera ${lastOctet}`;
+      nameInput.value = model || `Kamera ${lastOctet}`;
       const verifyInput = element('input', 'field min-w-0 flex-1');
       verifyInput.type = 'password';
       verifyInput.placeholder = 'Kode verifikasi EZVIZ';

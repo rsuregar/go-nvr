@@ -207,7 +207,7 @@ func run(ctx context.Context, configPath string) error {
 				}
 				return scanEvery
 			}
-			hosts, err := discover.Scan(scanCtx, job.Subnet, discover.DefaultPort, scanTimeout)
+			hosts, info, err := discover.ScanInfo(scanCtx, job.Subnet, discover.DefaultPort, scanTimeout)
 			if ctx.Err() != nil {
 				return scanEvery
 			}
@@ -216,7 +216,7 @@ func run(ctx context.Context, configPath string) error {
 				scanErr = err.Error()
 				slog.Warn("pindai kamera gagal", "subnet", job.Subnet, "err", scanErr)
 			}
-			if err := api.ReportScan(ctx, job.Subnet, hosts, scanErr); err != nil && ctx.Err() == nil {
+			if err := api.ReportScan(ctx, job.Subnet, hosts, info, scanErr); err != nil && ctx.Err() == nil {
 				slog.Warn("hasil pindai tidak sampai", "err", err)
 			}
 			return scanEvery

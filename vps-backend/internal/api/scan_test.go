@@ -50,10 +50,14 @@ func TestCameraScanFlow(t *testing.T) {
 		t.Fatalf("edge scan task = %q, want 192.168.10.0/24", task.Subnet)
 	}
 
-	// Edge reports hosts; out-of-subnet and duplicate IPs are dropped and sorted.
+	// Edge reports hosts + optional metadata; out-of-subnet and duplicate IPs are dropped and sorted.
 	res = w.do("POST", "/api/edge/scan", map[string]any{
 		"subnet": "192.168.10.0/24",
 		"hosts":  []string{"192.168.10.30", "192.168.10.20", "192.168.10.20", "10.0.0.1", "127.0.0.1"},
+		"host_info": []map[string]any{
+			{"ip": "192.168.10.20", "name": "CS-C6N-R220", "hardware": "CS-C6N-R220", "mac": "F4:70:18:B7:B1:B8"},
+			{"ip": "10.0.0.1", "name": "Ignored"},
+		},
 	}, w.key)
 	if res.Code != 204 {
 		t.Fatalf("report scan: %d %s", res.Code, res.Body.String())
@@ -69,6 +73,9 @@ func TestCameraScanFlow(t *testing.T) {
 	want := []string{"192.168.10.20", "192.168.10.30"}
 	if st.Status != "done" || !slices.Equal(st.Hosts, want) {
 		t.Fatalf("completed scan = %+v, want status=done hosts=%v", st, want)
+	}
+	if len(st.HostInfo) != 1 || st.HostInfo[0].IP != "192.168.10.20" || st.HostInfo[0].MAC != "f4:70:18:b7:b1:b8" {
+		t.Fatalf("unexpected host_info: %+v", st.HostInfo)
 	}
 
 	// After scanLife expires, state returns to idle.
@@ -180,5 +187,25 @@ func TestSubnetScanErrorReported(t *testing.T) {
 	must(t, json.Unmarshal(res.Body.Bytes(), &st))
 	if st.Status != "error" || st.Error != "jaringan tidak terjangkau" {
 		t.Fatalf("expected error state, got %+v", st)
+	}
+}
+
+func TestWorkspaceCameraSubnet(t *testing.T) {
+	w := newWorld(t)
+	url := fmt.Sprintf("/api/workspaces/%d", w.a)
+
+	// Invalid subnets rejected.
+	for _, bad := range []string{"8.8.8.0/24", "192.168.1.0/23", "not-a-cidr"} {
+		w.want(w.do("PATCH", url, map[string]any{"camera_subnet": bad}, w.as["super"]), 400, `{"error":"invalid_subnet"}`)
+	}
+	// Canonicalized subnet saved and returned to managers.
+	w.want(w.do("PATCH", url, map[string]any{"camera_subnet": "192.168.30.5/24"}, w.as["super"]), 204, "")
+	if got := w.list("/api/workspaces", "adminA", "camera_subnet"); !slices.Equal(got, []string{"192.168.30.0/24"}) {
+		t.Fatalf("adminA camera_subnet = %v, want [192.168.30.0/24]", got)
+	}
+	// Clearing works.
+	w.want(w.do("PATCH", url, map[string]any{"camera_subnet": ""}, w.as["super"]), 204, "")
+	if got := w.list("/api/workspaces", "adminA", "camera_subnet"); len(got) != 0 {
+		t.Fatalf("expected cleared camera_subnet, got %v", got)
 	}
 }

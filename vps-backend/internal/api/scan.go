@@ -61,6 +61,13 @@ type isapiCreds struct {
 	pass string
 }
 
+type scanHostInfo struct {
+	IP       string `json:"ip"`
+	Name     string `json:"name,omitempty"`
+	Hardware string `json:"hardware,omitempty"`
+	MAC      string `json:"mac,omitempty"`
+}
+
 type scanState struct {
 	Status      string         `json:"status"`
 	Mode        string         `json:"mode,omitempty"`
@@ -69,6 +76,7 @@ type scanState struct {
 	Port        int            `json:"port,omitempty"`
 	DeviceName  string         `json:"device_name,omitempty"`
 	Hosts       []string       `json:"hosts,omitempty"`
+	HostInfo    []scanHostInfo `json:"host_info,omitempty"`
 	Channels    []isapiChannel `json:"channels,omitempty"`
 	Error       string         `json:"error,omitempty"`
 	RequestedAt time.Time      `json:"requested_at,omitempty"`
@@ -169,7 +177,7 @@ func (c *cameraScans) startISAPI(wsID int64, host string, port int, user, pass s
 	return st, true
 }
 
-func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, scanErr string, now time.Time) bool {
+func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, info []scanHostInfo, scanErr string, now time.Time) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	prev, ok := c.byWS[wsID]
@@ -185,6 +193,7 @@ func (c *cameraScans) completeSubnet(wsID int64, subnet string, hosts []string, 
 		Mode:        "subnet",
 		Subnet:      subnet,
 		Hosts:       hosts,
+		HostInfo:    info,
 		Error:       scanErr,
 		RequestedAt: prev.RequestedAt,
 		UpdatedAt:   now,
@@ -317,6 +326,7 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 		Mode       string         `json:"mode"`
 		Subnet     string         `json:"subnet"`
 		Hosts      []string       `json:"hosts"`
+		HostInfo   []scanHostInfo `json:"host_info"`
 		Host       string         `json:"host"`
 		DeviceName string         `json:"device_name"`
 		Channels   []isapiChannel `json:"channels"`
@@ -361,7 +371,7 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prefix, ok := parseScanSubnet(in.Subnet)
-	if !ok || len(in.Hosts) > scanMaxResults {
+	if !ok || len(in.Hosts) > scanMaxResults || len(in.HostInfo) > scanMaxResults {
 		fail(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -382,6 +392,31 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 	for i, addr := range clean {
 		hosts[i] = addr.String()
 	}
-	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, clip(strings.TrimSpace(in.Error), maxErrorLen), s.Now())
+	infoMap := map[string]scanHostInfo{}
+	for _, item := range in.HostInfo {
+		addr, err := netip.ParseAddr(strings.TrimSpace(item.IP))
+		if err != nil || !addr.Is4() || !prefix.Contains(addr) {
+			continue
+		}
+		if _, ok := seen[addr]; !ok {
+			continue
+		}
+		if _, dup := infoMap[addr.String()]; dup {
+			continue
+		}
+		infoMap[addr.String()] = scanHostInfo{
+			IP:       addr.String(),
+			Name:     clip(strings.TrimSpace(item.Name), scanMaxTextLength),
+			Hardware: clip(strings.TrimSpace(item.Hardware), scanMaxTextLength),
+			MAC:      clip(strings.ToLower(strings.TrimSpace(item.MAC)), 32),
+		}
+	}
+	var hostInfo []scanHostInfo
+	for _, ip := range hosts {
+		if info, ok := infoMap[ip]; ok && (info.Name != "" || info.Hardware != "" || info.MAC != "") {
+			hostInfo = append(hostInfo, info)
+		}
+	}
+	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, hostInfo, clip(strings.TrimSpace(in.Error), maxErrorLen), s.Now())
 	w.WriteHeader(http.StatusNoContent)
 }
