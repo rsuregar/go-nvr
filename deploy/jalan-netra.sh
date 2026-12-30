@@ -2,6 +2,7 @@
 # Dipanggil cron tiap menit dan saat server menyala ulang: menjalankan database dan server NETRA
 # bila belum jalan. Tinggal di ~/netra bersama programnya.
 set -euo pipefail
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 cd "$(dirname "$0")"
 umask 077
 exec >>server.log 2>&1
