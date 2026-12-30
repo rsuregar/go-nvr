@@ -43,6 +43,10 @@
   }
   button:disabled { cursor: default; opacity: 0.35; }
   :focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+  /* Cegah auto-zoom iOS Safari saat fokus input/select di layar mobile. */
+  @media (width < 40rem) {
+    input, select, textarea { font-size: 16px !important; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       transition-duration: 0.01ms !important;
