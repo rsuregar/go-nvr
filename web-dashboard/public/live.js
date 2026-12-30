@@ -222,11 +222,15 @@ function render() {
   box.style.gridTemplateColumns = `repeat(${shape.cols}, minmax(0, 1fr))`;
   if (state.focus !== null) {
     box.style.gridTemplateRows = 'minmax(0, 1fr)';
+    box.style.gap = '0px';
+    box.style.padding = '0px';
     box.style.alignContent = 'stretch';
     box.style.overflowY = '';
   } else {
     box.style.gridTemplateRows = '';
     box.style.gridAutoRows = 'max-content';
+    box.style.gap = state.size <= 4 ? '16px' : '12px';
+    box.style.padding = '4px'; // ruang agar ring fokus 2px tidak terpotong overflow
     box.style.alignContent = 'start';
     box.style.overflowY = 'auto';
   }
@@ -397,11 +401,109 @@ document.addEventListener('fullscreenchange', () => {
 });
 portrait.addEventListener('change', render);
 
+function moveSelection(key) {
+  const total = state.cameras.length;
+  if (!total) return;
+
+  // Mode 1 kamera penuh: panah langsung pindah ke kamera sebelumnya/berikutnya.
+  if (state.focus !== null) {
+    const idx = state.cameras.findIndex((c) => c.id === state.focus);
+    if (idx === -1) return;
+    const step = (key === 'ArrowRight' || key === 'ArrowDown') ? 1 : -1;
+    const next = (idx + step + total) % total;
+    const cam = state.cameras[next];
+    state.focus = cam.id;
+    state.selected = cam.id;
+    state.held = null;
+    state.page = Math.floor(next / state.size);
+    render();
+    return;
+  }
+
+  const shape = grid(state.size, portrait.matches);
+  const cols = shape.cols;
+  const onPage = pageItems(state.cameras, state.page, state.size);
+  if (!onPage.length) return;
+  const cur = Math.max(0, onPage.findIndex((c) => c.id === state.selected));
+  const pages = Math.max(1, Math.ceil(total / state.size));
+  let target = cur;
+
+  if (key === 'ArrowRight') {
+    if (cur + 1 < onPage.length) target = cur + 1;
+    else if (state.page + 1 < pages) {
+      state.page += 1;
+      state.selected = pageItems(state.cameras, state.page, state.size)[0]?.id ?? null;
+      state.held = null;
+      render();
+      scrollSelectedTile();
+      return;
+    }
+  } else if (key === 'ArrowLeft') {
+    if (cur - 1 >= 0) target = cur - 1;
+    else if (state.page > 0) {
+      state.page -= 1;
+      const prevPage = pageItems(state.cameras, state.page, state.size);
+      state.selected = prevPage[prevPage.length - 1]?.id ?? null;
+      state.held = null;
+      render();
+      scrollSelectedTile();
+      return;
+    }
+  } else if (key === 'ArrowDown') {
+    if (cur + cols < onPage.length) target = cur + cols;
+    else if (Math.floor(cur / cols) < Math.floor((onPage.length - 1) / cols)) target = onPage.length - 1;
+    else if (state.page + 1 < pages) {
+      state.page += 1;
+      const nextPage = pageItems(state.cameras, state.page, state.size);
+      target = Math.min(cur % cols, nextPage.length - 1);
+      state.selected = nextPage[target]?.id ?? null;
+      state.held = null;
+      render();
+      scrollSelectedTile();
+      return;
+    }
+  } else if (key === 'ArrowUp') {
+    if (cur - cols >= 0) target = cur - cols;
+    else if (state.page > 0) {
+      state.page -= 1;
+      const prevPage = pageItems(state.cameras, state.page, state.size);
+      const col = cur % cols;
+      const lastRowStart = Math.floor((prevPage.length - 1) / cols) * cols;
+      target = Math.min(lastRowStart + col, prevPage.length - 1);
+      state.selected = prevPage[target]?.id ?? null;
+      state.held = null;
+      render();
+      scrollSelectedTile();
+      return;
+    }
+  }
+
+  const nextCam = onPage[target];
+  if (nextCam && nextCam.id !== state.selected) {
+    state.selected = nextCam.id;
+    state.held = null;
+    say('');
+    render();
+    scrollSelectedTile();
+  }
+}
+
+function scrollSelectedTile() {
+  const tile = tiles.get(state.selected);
+  tile?.el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
 document.addEventListener('keydown', (e) => {
-  if (!state.mode || e.target.closest('input, select, dialog')) return;
-  if (e.key === 'ArrowLeft') turn(-1);
-  else if (e.key === 'ArrowRight') turn(1);
-  else if (e.key === 'Escape') back();
+  if (!state.mode || e.target.closest('input, select, textarea, dialog')) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    moveSelection(e.key);
+  } else if (e.key === 'Enter' && state.focus === null && state.selected !== null && !e.target.closest('button, a')) {
+    e.preventDefault();
+    toggleFocus(state.selected);
+  } else if (e.key === 'Escape') {
+    back();
+  }
 });
 
 // Geser layar sentuh untuk pindah halaman.
