@@ -364,6 +364,11 @@ function scanDialog(workspace, existingCameras = []) {
   let timer;
   let closed = false;
   let addedCount = 0;
+  const previewURLs = new Set();
+  const clearPreviews = () => {
+    for (const u of previewURLs) URL.revokeObjectURL(u);
+    previewURLs.clear();
+  };
   const setStatus = (text, tone = 'muted') => {
     status.textContent = text;
     status.className = `text-sm ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-muted'}`;
@@ -379,6 +384,7 @@ function scanDialog(workspace, existingCameras = []) {
   dialog.addEventListener('close', () => {
     closed = true;
     clearTimeout(timer);
+    clearPreviews();
     lastISAPI = { host: '', user: '', pass: '' };
     if (addedCount > 0) {
       say(`${addedCount} kamera ditambahkan`);
@@ -389,17 +395,19 @@ function scanDialog(workspace, existingCameras = []) {
   const renderHosts = (st) => {
     const hosts = st.hosts ?? [];
     const infoByIP = new Map((st.host_info ?? []).map((item) => [item.ip, item]));
+    clearPreviews();
     results.replaceChildren();
     if (!hosts.length) {
       setStatus(`Selesai${scanTime(st.updated_at)} — tidak ditemukan perangkat dengan port RTSP (554) terbuka.`, 'muted');
       return;
     }
-    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${hosts.length} perangkat. Isi kode verifikasi untuk langsung menambahkan.`, 'good');
+    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${hosts.length} perangkat. Isi kode verifikasi untuk lihat gambar atau langsung menambahkan.`, 'good');
     for (const ip of hosts) {
       let registered = knownHosts.has(ip);
       const lastOctet = ip.split('.').pop();
       const info = infoByIP.get(ip) ?? null;
       const model = info?.name || info?.hardware || '';
+      const ruijieLabel = [info?.alias, info?.ap_name ? `AP: ${info.ap_name}` : '', (!info?.alias && info?.hostname) ? info.hostname : ''].filter(Boolean).join(' · ');
       const meta = [model, info?.mac ? info.mac.toUpperCase() : ''].filter(Boolean).join(' · ');
       const row = element('div', 'flex flex-col gap-2 rounded-lg bg-night px-3 py-2');
       const top = element('div', 'flex flex-wrap items-center justify-between gap-2');
@@ -408,19 +416,68 @@ function scanDialog(workspace, existingCameras = []) {
       const badge = element('span', `text-xs ${registered ? 'text-muted' : 'text-good'}`, registered ? 'Sudah terdaftar' : 'Baru');
       headline.append(element('span', 'font-mono text-sm font-semibold', ip), badge);
       left.append(headline);
+      if (ruijieLabel) left.append(element('span', 'text-xs font-medium text-soft', ruijieLabel));
       if (meta) left.append(element('span', 'font-mono text-xs text-muted', meta));
       const nameInput = element('input', 'field min-w-0 flex-1');
       nameInput.placeholder = 'Nama kamera';
-      nameInput.value = model || `Kamera ${lastOctet}`;
+      nameInput.value = info?.alias || info?.ap_name || `Kamera ${lastOctet}`;
       const verifyInput = element('input', 'field min-w-0 flex-1');
       verifyInput.type = 'password';
       verifyInput.placeholder = 'Kode verifikasi EZVIZ';
       verifyInput.autocomplete = 'off';
+      const previewWrap = element('div', 'hidden');
+      const previewImg = document.createElement('img');
+      previewImg.alt = `Cuplikan ${ip}`;
+      previewImg.className = 'w-full max-w-[320px] rounded-lg border border-line bg-black object-cover';
+      previewWrap.append(previewImg);
+      let currentBlobURL = '';
       const rowMsg = element('p', 'text-xs empty:hidden', '');
       const setRowMsg = (text, tone = 'bad') => {
         rowMsg.textContent = text;
         rowMsg.className = `text-xs empty:hidden ${tone === 'good' ? 'text-good' : 'text-bad'}`;
       };
+
+      const previewBtn = button('Lihat gambar', async () => {
+        const verify = verifyInput.value.trim();
+        if (!verify) {
+          setRowMsg('Isi kode verifikasi EZVIZ terlebih dahulu.');
+          verifyInput.focus();
+          return;
+        }
+        previewBtn.disabled = true;
+        previewBtn.textContent = 'Memuat...';
+        setRowMsg('');
+        try {
+          const res = await fetch(`/api/workspaces/${workspace.id}/scan/preview`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ip, password: verify }),
+          });
+          if (res.status === 401) throw new Unauthorized();
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error === 'preview_busy'
+              ? 'Terlalu banyak pratinjau bersamaan, coba sebentar lagi.'
+              : 'Gagal mengambil gambar. Pastikan kode verifikasi benar.');
+          }
+          const blob = await res.blob();
+          if (closed) return;
+          if (currentBlobURL) {
+            URL.revokeObjectURL(currentBlobURL);
+            previewURLs.delete(currentBlobURL);
+          }
+          currentBlobURL = URL.createObjectURL(blob);
+          previewURLs.add(currentBlobURL);
+          previewImg.src = currentBlobURL;
+          previewWrap.className = 'pt-1';
+        } catch (err) {
+          if (err instanceof Unauthorized) return;
+          setRowMsg(err.message);
+        } finally {
+          previewBtn.disabled = false;
+          previewBtn.textContent = 'Lihat gambar';
+        }
+      });
 
       const addBtn = button(registered ? 'Tambah lagi' : 'Tambah', async () => {
         const name = nameInput.value.trim();
@@ -477,9 +534,9 @@ function scanDialog(workspace, existingCameras = []) {
       verifyInput.addEventListener('keydown', onEnter);
 
       const controls = element('div', 'flex flex-wrap items-center gap-2');
-      controls.append(nameInput, verifyInput, addBtn);
+      controls.append(nameInput, verifyInput, previewBtn, addBtn);
       top.append(left, advancedBtn);
-      row.append(top, controls, rowMsg);
+      row.append(top, controls, previewWrap, rowMsg);
       results.append(row);
     }
   };

@@ -40,6 +40,10 @@ type Config struct {
 	TelegramToken  string // kosong berarti tanpa peringatan
 	TelegramChatID string
 	TelegramAPI    string
+
+	RuijieAPIURL string // opsional: untuk memperkaya nama AP & alias saat pindai kamera
+	RuijieAppID  string
+	RuijieSecret string
 }
 
 // Load membaca pengaturan dan mewajibkan database.
@@ -91,6 +95,14 @@ func Load() (Config, error) {
 	if (c.TelegramToken == "") != (c.TelegramChatID == "") {
 		return c, errors.New("TELEGRAM_TOKEN dan TELEGRAM_CHAT_ID harus diisi keduanya")
 	}
+	if (c.RuijieAppID == "") != (c.RuijieSecret == "") {
+		return c, errors.New("RUIJIE_APP_ID dan RUIJIE_SECRET harus diisi keduanya")
+	}
+	if c.RuijieAppID != "" && !isLoopback(c.RuijieAPIURL) {
+		if u, err := url.Parse(c.RuijieAPIURL); err != nil || u.Scheme != "https" || u.Hostname() == "" {
+			return c, errors.New("RUIJIE_API_URL harus https://...")
+		}
+	}
 	// Token ikut di alamat: selain Telegram asli hanya boleh ke mesin ini (untuk tes).
 	if c.TelegramAPI != telegramAPI && !isLoopback(c.TelegramAPI) {
 		return c, errors.New("TELEGRAM_API hanya boleh ke mesin ini")
@@ -128,6 +140,9 @@ func Read() Config {
 		TelegramToken:     os.Getenv("TELEGRAM_TOKEN"),
 		TelegramChatID:    os.Getenv("TELEGRAM_CHAT_ID"),
 		TelegramAPI:       env("TELEGRAM_API", telegramAPI),
+		RuijieAPIURL:      env("RUIJIE_API_URL", "https://cloud-as.ruijienetworks.com"),
+		RuijieAppID:       os.Getenv("RUIJIE_APP_ID"),
+		RuijieSecret:      os.Getenv("RUIJIE_SECRET"),
 	}
 }
 

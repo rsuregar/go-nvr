@@ -67,6 +67,9 @@ type scanHostInfo struct {
 	Name     string `json:"name,omitempty"`
 	Hardware string `json:"hardware,omitempty"`
 	MAC      string `json:"mac,omitempty"`
+	Alias    string `json:"alias,omitempty"`
+	APName   string `json:"ap_name,omitempty"`
+	Hostname string `json:"hostname,omitempty"`
 }
 
 type scanState struct {
@@ -307,6 +310,7 @@ func (s *Server) runDirectSubnetScan(wsID int64, subnet string) {
 	if err != nil {
 		scanErr = clip(strings.TrimSpace(err.Error()), maxErrorLen)
 	}
+	info = s.enrichWithRuijie(ctx, hosts, info)
 	s.scans.completeSubnet(wsID, subnet, hosts, info, scanErr, s.Now())
 }
 
@@ -438,6 +442,7 @@ func (s *Server) edgeScanResult(w http.ResponseWriter, r *http.Request) {
 			hostInfo = append(hostInfo, info)
 		}
 	}
+	hostInfo = s.enrichWithRuijie(r.Context(), hosts, hostInfo)
 	s.scans.completeSubnet(edgeWorkspace(r).ID, prefix.String(), hosts, hostInfo, clip(strings.TrimSpace(in.Error), maxErrorLen), s.Now())
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -26,13 +26,17 @@ type Server struct {
 	Cfg   config.Config
 	Now   func() time.Time
 
-	LiveWait   time.Duration                                                       // nol berarti liveWait
-	ClipDir    string                                                              // folder sementara klip; kosong berarti folder sementara sistem
-	DirectScan func(ctx context.Context, subnet string) ([]string, []scanHostInfo, error) // pindai subnet langsung dari VPS bila gedung tidak punya agen aktif
+	LiveWait     time.Duration                                                              // nol berarti liveWait
+	ClipDir      string                                                                     // folder sementara klip; kosong berarti folder sementara sistem
+	DirectScan   func(ctx context.Context, subnet string) ([]string, []scanHostInfo, error) // pindai subnet langsung dari VPS bila gedung tidak punya agen aktif
+	PreviewFrame func(ctx context.Context, ip, user, pass string) ([]byte, error)           // opsional untuk tes preview snapshot
+	RuijieLookup func(ctx context.Context, hosts []string, info []scanHostInfo) []scanHostInfo
 
 	watched      watchers
 	shots        snapshots
 	shotSlots    chan struct{}
+	previewSlots chan struct{}
+	ruijie       ruijieClient
 	clips        atomic.Int32 // klip yang sedang disusun
 	loginMu      sync.Mutex
 	accountLimit *auth.Limiter // per akun dan alamat
@@ -78,6 +82,7 @@ func (s *Server) routes() []route {
 		{"POST /api/workspaces/{id}/edge-key", s.requireRoot(s.newEdgeKey)},
 		{"POST /api/workspaces/{id}/scan", s.requireUser(s.startScan)},
 		{"GET /api/workspaces/{id}/scan", s.requireUser(s.getScan)},
+		{"POST /api/workspaces/{id}/scan/preview", s.requireUser(s.scanPreview)},
 		{"GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras)},
 		{"POST /api/workspaces/{id}/cameras", s.requireUser(s.createCamera)},
 		{"PATCH /api/cameras/{id}", s.requireUser(s.updateCamera)},

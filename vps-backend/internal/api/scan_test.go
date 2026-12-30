@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -251,4 +253,70 @@ func TestDirectSubnetScanFallback(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("direct scan did not complete in time")
+}
+
+func TestScanPreview(t *testing.T) {
+	w := newWorld(t)
+	url := fmt.Sprintf("/api/workspaces/%d/scan/preview", w.a)
+
+	// Reject public/loopback IPs and missing password.
+	w.want(w.do("POST", url, map[string]any{"ip": "8.8.8.8", "password": "ABC"}, w.as["adminA"]), 400, `{"error":"invalid_host"}`)
+	w.want(w.do("POST", url, map[string]any{"ip": "127.0.0.1", "password": "ABC"}, w.as["adminA"]), 400, `{"error":"invalid_host"}`)
+	w.want(w.do("POST", url, map[string]any{"ip": "192.168.110.202", "password": ""}, w.as["adminA"]), 400, `{"error":"invalid_credentials"}`)
+
+	// Viewer forbidden.
+	w.want(w.do("POST", url, map[string]any{"ip": "192.168.110.202", "password": "ABC"}, w.as["viewerA"]), 403, `{"error":"forbidden"}`)
+
+	// Returns JPEG when PreviewFrame succeeds.
+	fakeJPEG := []byte{0xff, 0xd8, 0xff, 0xd9}
+	w.srv.PreviewFrame = func(_ context.Context, ip, user, pass string) ([]byte, error) {
+		if ip != "192.168.110.202" || user != "admin" || pass != "ABCDEF" {
+			t.Fatalf("unexpected args: ip=%s user=%s pass=%s", ip, user, pass)
+		}
+		return fakeJPEG, nil
+	}
+	res := w.do("POST", url, map[string]any{"ip": "192.168.110.202", "password": "ABCDEF"}, w.as["adminA"])
+	if res.Code != 200 || res.Header().Get("Content-Type") != "image/jpeg" || string(res.Body.Bytes()) != string(fakeJPEG) {
+		t.Fatalf("preview response: code=%d ct=%q len=%d", res.Code, res.Header().Get("Content-Type"), res.Body.Len())
+	}
+}
+
+func TestRuijieEnrichment(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/service/api/oauth20/client/access_token":
+			_, _ = rw.Write([]byte(`{"access_token":"tok123","expires_in":3600}`))
+		case "/logbizagent/logbiz/api/sta/sta_users":
+			if r.URL.Query().Get("access_token") != "tok123" {
+				rw.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = rw.Write([]byte(`{"data":{"list":[
+				{"ip":"192.168.110.202","mac":"F4-70-18-B7-B1-B8","alias":"Koridor SD","apName":"AP SD L2","hostName":"C6N_BK5450309_EZVIZ"},
+				{"ip":"192.168.110.175","mac":"E0:BA:AD:13:60:34","alias":"Masjid Annida","apName":"Switch SD","hostName":"C6N-L10111188"}
+			]}}`))
+		default:
+			rw.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	w.srv.Cfg.RuijieAPIURL = srv.URL
+	w.srv.Cfg.RuijieAppID = "app1"
+	w.srv.Cfg.RuijieSecret = "sec1"
+
+	got := w.srv.enrichWithRuijie(context.Background(),
+		[]string{"192.168.110.175", "192.168.110.202"},
+		[]scanHostInfo{{IP: "192.168.110.202", Hardware: "CS-C6N-R220-1L3WFL", MAC: "f4:70:18:b7:b1:b8"}},
+	)
+	if len(got) != 2 {
+		t.Fatalf("expected 2 enriched entries, got %+v", got)
+	}
+	if got[0].Alias != "Masjid Annida" || got[0].MAC != "e0:ba:ad:13:60:34" {
+		t.Fatalf("unexpected entry 0: %+v", got[0])
+	}
+	if got[1].Alias != "Koridor SD" || got[1].APName != "AP SD L2" || got[1].Hardware != "CS-C6N-R220-1L3WFL" {
+		t.Fatalf("unexpected entry 1: %+v", got[1])
+	}
 }
