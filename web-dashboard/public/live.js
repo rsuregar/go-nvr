@@ -251,16 +251,44 @@ function render() {
     box.style.gridTemplateRows = 'minmax(0, 1fr)';
     box.style.gap = '0px';
     box.style.padding = '0px';
+    box.style.maxWidth = '';
+    box.style.width = '100%';
+    box.style.marginInline = '';
     box.style.alignContent = 'stretch';
     box.style.overflowY = '';
   } else {
+    const gap = state.size <= 4 ? 16 : 14;
+    const headH = state.size > 6 ? 32 : 38;
+    const padX = 12; // 6 left + 6 right
+    const padY = 20; // 8 top + 12 bottom
     box.style.gridTemplateRows = '';
     box.style.gridAutoRows = 'max-content';
-    box.style.gap = state.size <= 4 ? '16px' : '14px';
+    box.style.gap = `${gap}px`;
     box.style.padding = '8px 6px 12px'; // ruang aman agar border & ring fokus atas/bawah/samping tidak terpotong
     box.style.scrollPadding = '10px 6px 14px';
     box.style.alignContent = 'start';
+    box.style.width = '100%';
     box.style.overflowY = 'auto';
+
+    // Di desktop landscape, sesuaikan lebar grid agar seluruh baris (mis. 4x3 atau 4x4)
+    // pas 1 halaman penuh dengan rasio 16:9 tanpa scroll vertikal; grid 12 tampil lebih besar dari 16.
+    const stage = $('live-stage');
+    if (!portrait.matches && !shape.big && stage.clientHeight > 220 && stage.clientWidth > 480) {
+      const availH = stage.clientHeight - padY - gap * (shape.rows - 1);
+      const maxVideoH = Math.max(84, availH / shape.rows - headH);
+      const maxTileW = maxVideoH * (16 / 9);
+      const fitW = Math.floor(maxTileW * shape.cols + gap * (shape.cols - 1) + padX);
+      if (fitW > 0 && fitW < stage.clientWidth) {
+        box.style.maxWidth = `${fitW}px`;
+        box.style.marginInline = 'auto';
+      } else {
+        box.style.maxWidth = '';
+        box.style.marginInline = '';
+      }
+    } else {
+      box.style.maxWidth = '';
+      box.style.marginInline = '';
+    }
   }
   box.toggleAttribute('data-compact', state.focus === null && state.size > 6);
 
@@ -447,6 +475,13 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 portrait.addEventListener('change', render);
+if (typeof ResizeObserver !== 'undefined') {
+  let resizeTimer;
+  new ResizeObserver(() => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (state.mode && state.focus === null) render(); }, 100);
+  }).observe($('live-stage'));
+}
 
 function moveSelection(key) {
   const total = state.cameras.length;

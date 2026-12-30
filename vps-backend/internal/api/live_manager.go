@@ -279,16 +279,21 @@ func (s *Server) reconcileDirectLive(ctx context.Context) {
 
 			slog.Info("direct live mulai", "workspace", cam.slug, "camera", cam.code, "mode", mode, "codec", codec)
 			err := runDirectLiveFFmpeg(cctx, cam.src, cam.dst, mode == "copy")
+			backoff := directLiveBackoff
 			if cctx.Err() == nil && err != nil {
 				// Bila copy gagal cepat, hapus cache codec agar percobaan berikutnya mem-probe ulang.
 				if mode == "copy" && s.Now().Sub(started) < 5*time.Second {
 					s.directLive.dropCodec(cam.id)
 				}
+				// Error gagal cepat (mis. 404 Not Found / 401): jangan retry tiap 2 detik agar CPU hemat.
+				if s.Now().Sub(started) < 4*time.Second {
+					backoff = 15 * time.Second
+				}
 				slog.Warn("direct live berhenti", "workspace", cam.slug, "camera", cam.code, "mode", mode, "err", err)
 			}
 			s.directLive.mu.Lock()
 			p.exited = true
-			p.retryAt = s.Now().Add(directLiveBackoff)
+			p.retryAt = s.Now().Add(backoff)
 			s.directLive.mu.Unlock()
 		}(want, proc, pctx)
 	}
