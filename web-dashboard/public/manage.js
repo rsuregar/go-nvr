@@ -401,9 +401,15 @@ function scanDialog(workspace, existingCameras = []) {
       setStatus(`Selesai${scanTime(st.updated_at)} — tidak ditemukan perangkat dengan port RTSP (554) terbuka.`, 'muted');
       return;
     }
-    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${hosts.length} perangkat. Isi kode verifikasi untuk lihat gambar atau langsung menambahkan.`, 'good');
-    for (const ip of hosts) {
-      let registered = knownHosts.has(ip);
+    const fresh = hosts.filter((ip) => !knownHosts.has(ip));
+    const hidden = hosts.length - fresh.length;
+    if (!fresh.length) {
+      setStatus(`Selesai${scanTime(st.updated_at)} — semua ${hosts.length} perangkat yang ditemukan sudah terdaftar.`, 'muted');
+      return;
+    }
+    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${fresh.length} perangkat baru${hidden ? ` (${hidden} sudah terdaftar disembunyikan)` : ''}. Isi kode verifikasi untuk lihat gambar atau langsung menambahkan.`, 'good');
+    for (const ip of fresh) {
+      let registered = false;
       const lastOctet = ip.split('.').pop();
       const info = infoByIP.get(ip) ?? null;
       const model = info?.name || info?.hardware || '';
@@ -549,9 +555,15 @@ function scanDialog(workspace, existingCameras = []) {
       return;
     }
     const label = st.device_name ? `${st.device_name} (${st.host})` : st.host;
-    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${channels.length} channel di ${label}.`, 'good');
-    for (const ch of channels) {
-      const registered = knownPaths.has(`${st.host}|${ch.main_id}`);
+    const fresh = channels.filter((ch) => !knownPaths.has(`${st.host}|${ch.main_id}`));
+    const hidden = channels.length - fresh.length;
+    if (!fresh.length) {
+      setStatus(`Selesai${scanTime(st.updated_at)} — semua ${channels.length} channel di ${label} sudah terdaftar.`, 'muted');
+      return;
+    }
+    setStatus(`Berhasil${scanTime(st.updated_at)} — ditemukan ${fresh.length} channel baru di ${label}${hidden ? ` (${hidden} sudah terdaftar disembunyikan)` : ''}.`, 'good');
+    for (const ch of fresh) {
+      const registered = false;
       const row = element('div', 'flex items-center justify-between gap-2 rounded-lg bg-night px-3 py-2');
       const left = element('div', 'flex flex-col');
       const top = element('div', 'flex items-center gap-2');
