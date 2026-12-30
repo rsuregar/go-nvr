@@ -261,3 +261,91 @@ func TestPermissions(t *testing.T) {
 	put("super", building("tamu@contoh.id", w.b, "admin"), 204)
 	remove("super", w.ids["adminA"], "workspace_id", w.a, 204)
 }
+
+func TestBulkSetCamerasActive(t *testing.T) {
+	w := newWorld(t)
+	post := func(role string, body map[string]any, code int, want string) {
+		t.Helper()
+		w.want(w.do("POST", "/api/cameras/active", body, w.as[role]), code, want)
+	}
+	isActive := func(id int64) bool {
+		t.Helper()
+		c, err := w.srv.Store.CameraByID(ctx, id)
+		must(t, err)
+		return c.IsActive
+	}
+	edgeCount := func() int {
+		t.Helper()
+		var out struct {
+			Cameras []struct{ ID int64 } `json:"cameras"`
+		}
+		res := w.do("GET", "/api/edge/config", nil, w.key)
+		w.want(res, 200, "")
+		must(t, json.Unmarshal(res.Body.Bytes(), &out))
+		return len(out.Cameras)
+	}
+
+	// Validasi sasaran: wajib tepat satu.
+	post("super", map[string]any{"is_active": false}, 400, `{"error":"invalid_request"}`)
+	post("super", map[string]any{"workspace_id": w.a, "all": true, "is_active": false}, 400, `{"error":"invalid_request"}`)
+	post("super", map[string]any{"camera_ids": []int64{}, "is_active": false}, 400, `{"error":"invalid_request"}`)
+	post("super", map[string]any{"workspace_id": w.a}, 400, `{"error":"invalid_request"}`)
+
+	// Per gedung: admin gedung boleh menjeda/mengaktifkan gedungnya sendiri; edgeConfig berhenti mengirim kamera.
+	if edgeCount() != 2 {
+		t.Fatalf("awal edgeCount: %d, mau 2", edgeCount())
+	}
+	post("adminA", map[string]any{"workspace_id": w.a, "is_active": false}, 200, `{"is_active":false,"updated":2}`)
+	if isActive(w.a1) || isActive(w.a2) || !isActive(w.b1) {
+		t.Fatalf("state sesudah jeda gedung A salah: a1=%v a2=%v b1=%v", isActive(w.a1), isActive(w.a2), isActive(w.b1))
+	}
+	if edgeCount() != 0 {
+		t.Fatalf("sesudah jeda gedung A edgeCount: %d, mau 0", edgeCount())
+	}
+	// Mengulangi jeda tidak mengubah apa-apa (updated 0).
+	post("adminA", map[string]any{"workspace_id": w.a, "is_active": false}, 200, `{"is_active":false,"updated":0}`)
+	// admin gedung lain ditolak 404.
+	post("adminB", map[string]any{"workspace_id": w.a, "is_active": true}, 404, "")
+	post("adminA", map[string]any{"workspace_id": w.a, "is_active": true}, 200, `{"is_active":true,"updated":2}`)
+	if edgeCount() != 2 {
+		t.Fatalf("sesudah aktifkan gedung A edgeCount: %d, mau 2", edgeCount())
+	}
+
+	// Kamera pilihan: duplikat dirapikan, beda gedung ditolak 403 untuk adminA.
+	post("adminA", map[string]any{"camera_ids": []int64{w.a1, w.a1}, "is_active": false}, 200, `{"is_active":false,"updated":1}`)
+	if isActive(w.a1) || !isActive(w.a2) {
+		t.Fatalf("state sesudah jeda pilihan salah: a1=%v a2=%v", isActive(w.a1), isActive(w.a2))
+	}
+	post("adminA", map[string]any{"camera_ids": []int64{w.a1, w.b1}, "is_active": false}, 404, "")
+	post("super", map[string]any{"camera_ids": []int64{w.a1, 999999}, "is_active": true}, 404, "")
+
+	// Kelompok: lintas gedung boleh oleh Super Admin, ditolak oleh admin gedung.
+	gCross, err := w.srv.Store.CreateGroup(ctx, "Gabungan", []int64{w.a1, w.b1})
+	must(t, err)
+	gOnlyA, err := w.srv.Store.CreateGroup(ctx, "Khusus A", []int64{w.a1, w.a2})
+	must(t, err)
+	post("adminA", map[string]any{"group_id": gCross, "is_active": false}, 403, "")
+	post("super", map[string]any{"group_id": gCross, "is_active": true}, 200, `{"is_active":true,"updated":1}`) // hanya a1 berubah
+	if !isActive(w.a1) || !isActive(w.b1) {
+		t.Fatalf("sesudah aktifkan kelompok gabungan: a1=%v b1=%v", isActive(w.a1), isActive(w.b1))
+	}
+	post("adminA", map[string]any{"group_id": gOnlyA, "is_active": false}, 200, `{"is_active":false,"updated":2}`)
+	post("adminB", map[string]any{"group_id": gOnlyA, "is_active": true}, 404, "")
+
+	// Kelompok kosong: admin gedung ditolak 403, super ok updated 0.
+	gEmpty, err := w.srv.Store.CreateGroup(ctx, "Kosong", nil)
+	must(t, err)
+	post("adminA", map[string]any{"group_id": gEmpty, "is_active": false}, 403, "")
+	post("super", map[string]any{"group_id": gEmpty, "is_active": false}, 200, `{"is_active":false,"updated":0}`)
+
+	// Semua gedung: hanya Super Admin.
+	post("adminA", map[string]any{"all": true, "is_active": false}, 403, "")
+	post("super", map[string]any{"all": true, "is_active": false}, 200, `{"is_active":false,"updated":1}`) // tinggal b1
+	if isActive(w.a1) || isActive(w.a2) || isActive(w.b1) {
+		t.Fatalf("semua gedung harus dijeda: a1=%v a2=%v b1=%v", isActive(w.a1), isActive(w.a2), isActive(w.b1))
+	}
+	post("super", map[string]any{"all": true, "is_active": true}, 200, `{"is_active":true,"updated":3}`)
+	if !isActive(w.a1) || !isActive(w.a2) || !isActive(w.b1) {
+		t.Fatalf("semua gedung harus aktif kembali")
+	}
+}

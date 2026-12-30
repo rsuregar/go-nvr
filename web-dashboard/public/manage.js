@@ -16,12 +16,14 @@ let me;
 let section = 'kelola';
 let building = null; // id gedung yang sedang dibuka
 let target = null; // sasaran yang sedang dilihat di Bagikan akses
+let selectedCameras = new Set(); // id kamera yang dicentang untuk jeda/aktifkan massal
 let data = { workspaces: [], cameras: [], groups: [], permissions: [], users: [] };
 let request = 0; // untuk mengabaikan muatan lama
 
 // Muatan yang belum selesai tidak boleh menggambar di atas halaman lain (Perangkat memakai wadah yang sama).
 export function leaveManage() {
   request++;
+  selectedCameras.clear();
 }
 
 export async function loadManage(user, next) {
@@ -75,6 +77,16 @@ async function save(path, method, body) {
   return result;
 }
 
+const pauseNote = 'Kamera berhenti merekam dan menyiarkan live dalam ≤ 1 menit. Rekaman lama tetap aman dan yang sudah di antrean unggah tetap diselesaikan.';
+
+async function bulkActive(body, isActive) {
+  const result = await api('/api/cameras/active', { method: 'POST', body: { ...body, is_active: isActive } });
+  const count = result?.updated ?? 0;
+  say(count ? `${count} kamera ${isActive ? 'diaktifkan' : 'dijeda'}` : 'Tidak ada kamera yang perlu diubah');
+  selectedCameras.clear();
+  await reload();
+}
+
 // act: tombol tanpa form, dengan konfirmasi bila diminta.
 function act(label, run, question, className = '') {
   return button(label, async () => {
@@ -105,7 +117,12 @@ function chips(items, selected, onPick, name) {
 function table(headers, rows, minWidth) {
   const el = element('table', `table ${minWidth}`);
   const head = element('tr', '');
-  head.append(...headers.map((h) => element('th', '', h)));
+  head.append(...headers.map((h) => {
+    if (typeof h === 'string') return element('th', '', h);
+    const th = element('th', '');
+    th.append(h);
+    return th;
+  }));
   const thead = element('thead', '');
   thead.append(head);
   const body = element('tbody', '');
@@ -183,16 +200,49 @@ function buildingPresetPanel() {
   return [panel];
 }
 
+function allBuildingsPausePanel() {
+  const { workspaces, cameras } = data;
+  if (!me.is_super_admin || workspaces.length < 2) return [];
+  const all = cameras.flat();
+  if (!all.length) return [];
+  const activeCount = all.filter((c) => c.is_active).length;
+  const pausedCount = all.length - activeCount;
+  const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
+  const actions = element('div', 'flex flex-wrap gap-2');
+  if (activeCount > 0) {
+    actions.append(act('Jeda semua gedung', () => bulkActive({ all: true }, false),
+      `Jeda ${activeCount} kamera aktif di seluruh ${workspaces.length} gedung? ${pauseNote}`, 'btn-danger'));
+  }
+  if (pausedCount > 0) {
+    actions.append(act('Aktifkan semua gedung', () => bulkActive({ all: true }, true),
+      `Aktifkan ${pausedCount} kamera nonaktif di seluruh ${workspaces.length} gedung?`));
+  }
+  panel.append(
+    element('h2', 'text-[17px] font-bold', 'Jeda massal semua gedung'),
+    element('p', 'text-xs text-muted', `${activeCount} aktif · ${pausedCount} dijeda dari ${all.length} kamera di ${workspaces.length} gedung.`),
+    actions,
+  );
+  return [panel];
+}
+
 function drawBuildings() {
   const { workspaces, cameras } = data;
   if (!workspaces.length) return [element('p', 'text-muted', 'Belum ada gedung.'), ...buildingPresetPanel()];
   if (!workspaces.some((w) => w.id === building)) building = workspaces[0].id;
   const i = workspaces.findIndex((w) => w.id === building);
   const workspace = workspaces[i];
+  const camList = cameras[i];
   const url = `/api/workspaces/${workspace.id}`;
+
+  // Buang pilihan yang tidak lagi ada di gedung ini.
+  const camIDs = new Set(camList.map((c) => c.id));
+  for (const id of selectedCameras) {
+    if (!camIDs.has(id)) selectedCameras.delete(id);
+  }
 
   const picker = chips(workspaces.map((w, n) => [w.id, `${w.name} · ${cameras[n].length}`]), building, (id) => {
     building = id;
+    selectedCameras.clear();
     say('');
     render();
   }, 'Gedung');
@@ -214,22 +264,91 @@ function drawBuildings() {
   }
   info.append(head, nodeCards(workspace), element('p', 'text-xs text-muted', nodeText(workspace.node, workspace.timezone)));
 
+  const activeCount = camList.filter((c) => c.is_active).length;
+  const pausedCount = camList.length - activeCount;
+
   const list = element('section', 'panel px-4 pt-1.5 pb-3.5');
   const listHead = element('div', 'flex flex-wrap items-center gap-2.5 py-2.5');
-  listHead.append(element('h2', 'mr-auto text-base font-bold', `Kamera (${cameras[i].length})`));
-  const scan = button('Pindai kamera', () => scanDialog(workspace, cameras[i]));
+  listHead.append(element('h2', 'mr-auto text-base font-bold',
+    pausedCount ? `Kamera (${camList.length} · ${pausedCount} dijeda)` : `Kamera (${camList.length})`));
+  if (activeCount > 0) {
+    listHead.append(act('Jeda semua', () => bulkActive({ workspace_id: workspace.id }, false),
+      `Jeda ${activeCount} kamera aktif di ${workspace.name}? ${pauseNote}`));
+  }
+  if (pausedCount > 0) {
+    listHead.append(act('Aktifkan semua', () => bulkActive({ workspace_id: workspace.id }, true),
+      `Aktifkan ${pausedCount} kamera nonaktif di ${workspace.name}?`));
+  }
+  const scan = button('Pindai kamera', () => scanDialog(workspace, camList));
   const add = element('button', 'btn-primary', '+ Tambah kamera');
   add.type = 'button';
   add.addEventListener('click', () => cameraDialog(workspace));
   listHead.append(scan, add);
-  const rows = cameras[i].map((camera) => cameraRow(workspace, camera));
-  list.append(listHead, rows.length ? table(['Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'sm:min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
-  return [picker, info, list, ...buildingPresetPanel()];
+
+  const bulkBar = element('div', 'mb-2 flex flex-wrap items-center gap-2 rounded-[10px] bg-night px-3 py-2 text-sm');
+  const selectAll = element('input', 'size-[18px] accent-accent');
+  selectAll.type = 'checkbox';
+  selectAll.setAttribute('aria-label', 'Pilih semua kamera');
+  const rowBoxes = [];
+
+  const syncSelection = () => {
+    const picked = camList.filter((c) => selectedCameras.has(c.id));
+    selectAll.checked = camList.length > 0 && picked.length === camList.length;
+    selectAll.indeterminate = picked.length > 0 && picked.length < camList.length;
+    for (const [id, box] of rowBoxes) box.checked = selectedCameras.has(id);
+    bulkBar.hidden = picked.length === 0;
+    if (!picked.length) return;
+    const pickedActive = picked.filter((c) => c.is_active).length;
+    const pickedPaused = picked.length - pickedActive;
+    const pickedIDs = picked.map((c) => c.id);
+    const items = [element('span', 'mr-auto font-semibold', `${picked.length} kamera dipilih`)];
+    if (pickedActive > 0) {
+      items.push(act('Jeda pilihan', () => bulkActive({ camera_ids: pickedIDs }, false),
+        `Jeda ${pickedActive} kamera aktif yang dipilih? ${pauseNote}`));
+    }
+    if (pickedPaused > 0) {
+      items.push(act('Aktifkan pilihan', () => bulkActive({ camera_ids: pickedIDs }, true),
+        `Aktifkan ${pickedPaused} kamera nonaktif yang dipilih?`));
+    }
+    items.push(button('Batal pilih', () => {
+      selectedCameras.clear();
+      syncSelection();
+    }));
+    bulkBar.replaceChildren(...items);
+  };
+
+  selectAll.addEventListener('change', () => {
+    if (selectAll.checked) {
+      for (const c of camList) selectedCameras.add(c.id);
+    } else {
+      selectedCameras.clear();
+    }
+    syncSelection();
+  });
+
+  const rows = camList.map((camera) => {
+    const { row, box } = cameraRow(workspace, camera, syncSelection);
+    rowBoxes.push([camera.id, box]);
+    return row;
+  });
+  syncSelection();
+  list.append(listHead, bulkBar,
+    rows.length ? table([selectAll, 'Nama', 'Kode', 'Keadaan', 'Codec', 'Atur'], rows, 'sm:min-w-[640px]') : element('p', 'text-muted', 'Belum ada kamera.'));
+  return [picker, info, list, ...allBuildingsPausePanel(), ...buildingPresetPanel()];
 }
 
-function cameraRow(workspace, camera) {
+function cameraRow(workspace, camera, onSelectChange) {
   const path = `/api/cameras/${camera.id}`;
   const { text, tone } = cameraStatus(camera, workspace.node);
+  const box = element('input', 'size-[18px] accent-accent');
+  box.type = 'checkbox';
+  box.checked = selectedCameras.has(camera.id);
+  box.setAttribute('aria-label', `Pilih ${camera.name}`);
+  box.addEventListener('change', () => {
+    if (box.checked) selectedCameras.add(camera.id);
+    else selectedCameras.delete(camera.id);
+    onSelectChange();
+  });
   const name = cell('font-semibold', camera.name);
   if (camera.last_error) name.append(element('p', 'text-xs font-normal break-all text-bad', camera.last_error));
   const state = element('span', `inline-flex items-center gap-1.5 whitespace-nowrap ${tone === 'good' ? 'text-good' : tone === 'bad' ? 'text-bad' : 'text-muted'}`);
@@ -244,9 +363,9 @@ function cameraRow(workspace, camera) {
     }, `Hapus kamera ${camera.name}?`, 'btn-danger'),
   );
   const row = element('tr', '');
-  row.append(name, cell('text-muted', camera.code), cell('', state),
+  row.append(cell('', box), name, cell('text-muted', camera.code), cell('', state),
     cell('whitespace-nowrap text-muted', [camera.main_codec, camera.sub_codec].filter(Boolean).join(' / ') || 'belum diketahui'), cell('', actions));
-  return row;
+  return { row, box };
 }
 
 function cameraDialog(workspace, camera, prefill = {}) {
@@ -603,16 +722,35 @@ function presetPanel() {
 function drawGroups() {
   const { workspaces, cameras, groups } = data;
   if (!groups.length) return [element('p', 'text-muted', 'Belum ada kelompok. Kelompok adalah daftar kamera dari gedung mana saja, untuk disaring dan dibagikan sekaligus.'), ...presetPanel()];
-  const names = new Map(workspaces.flatMap((w, i) => cameras[i].map((c) => [c.id, `${w.name} / ${c.name}`])));
+  const camMap = new Map(workspaces.flatMap((w, i) => cameras[i].map((c) => [c.id, { ...c, label: `${w.name} / ${c.name}` }])));
   const cards = groups.map((group) => {
+    const members = group.camera_ids.map((id) => camMap.get(id)).filter(Boolean);
+    const activeCount = members.filter((c) => c.is_active).length;
+    const pausedCount = members.length - activeCount;
     const panel = element('section', 'panel flex flex-col gap-2.5 p-4');
     const head = element('div', 'flex flex-wrap items-center gap-2');
-    head.append(element('h2', 'mr-auto text-[17px] font-bold', `${group.name} (${group.camera_ids.length})`),
+    const title = pausedCount
+      ? `${group.name} (${group.camera_ids.length} · ${pausedCount} dijeda)`
+      : `${group.name} (${group.camera_ids.length})`;
+    head.append(element('h2', 'mr-auto text-[17px] font-bold', title));
+    if (activeCount > 0) {
+      head.append(act('Jeda kelompok', () => bulkActive({ group_id: group.id }, false),
+        `Jeda ${activeCount} kamera aktif di kelompok ${group.name}? ${pauseNote}`));
+    }
+    if (pausedCount > 0) {
+      head.append(act('Aktifkan kelompok', () => bulkActive({ group_id: group.id }, true),
+        `Aktifkan ${pausedCount} kamera nonaktif di kelompok ${group.name}?`));
+    }
+    head.append(
       button('Ubah', () => groupDialog(group)),
       act('Hapus', () => save(`/api/groups/${group.id}`, 'DELETE'),
         `Hapus kelompok ${group.name}? Kameranya tetap ada, tetapi akses lewat kelompok ini hilang.`, 'btn-danger'));
     const list = element('div', 'flex flex-wrap gap-1.5');
-    list.append(...group.camera_ids.map((id) => element('span', 'rounded-full bg-raised px-3 py-1 text-xs', names.get(id) ?? `Kamera ${id}`)));
+    list.append(...group.camera_ids.map((id) => {
+      const cam = camMap.get(id);
+      const text = cam ? (cam.is_active ? cam.label : `${cam.label} (dijeda)`) : `Kamera ${id}`;
+      return element('span', `rounded-full bg-raised px-3 py-1 text-xs${cam && !cam.is_active ? ' text-muted' : ''}`, text);
+    }));
     panel.append(head, group.camera_ids.length ? list : element('p', 'text-muted', 'Belum ada kamera.'));
     return panel;
   });

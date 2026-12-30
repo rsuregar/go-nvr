@@ -204,6 +204,7 @@ func TestEveryRouteGuarded(t *testing.T) {
 		"GET /api/workspaces/{id}/scan":        {id("/api/workspaces/%d/scan", w.a), nil, [8]int{401, 200, 200, 403, 403, 403, 404, 403}},
 		"GET /api/workspaces/{id}/cameras":     {id("/api/workspaces/%d/cameras", w.a), nil, [8]int{401, 200, 200, 200, 200, 200, 404, 200}},
 		"POST /api/workspaces/{id}/cameras":    {id("/api/workspaces/%d/cameras", w.a), empty, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
+		"POST /api/cameras/active":             {"/api/cameras/active", map[string]any{"workspace_id": w.a}, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
 		"PATCH /api/cameras/{id}":              {id("/api/cameras/%d", w.a1), noName, [8]int{401, 400, 400, 403, 403, 403, 404, 403}},
 		"DELETE /api/cameras/{id}":             {id("/api/cameras/%d", w.a1), nil, [8]int{401, 200, 200, 403, 403, 403, 404, 403}}, // punya rekaman: nonaktif saja
 		"GET /api/groups":                      {"/api/groups", nil, everyone},

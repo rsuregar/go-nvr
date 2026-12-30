@@ -52,6 +52,22 @@ func (s *Store) GroupExists(ctx context.Context, id int64) error {
 	return notFound(s.db.QueryRowContext(ctx, `SELECT id FROM camera_groups WHERE id = ?`, id).Scan(&found))
 }
 
+// GroupCameras memuat daftar anggota satu kelompok, atau ErrNotFound bila kelompok tidak ada.
+func (s *Store) GroupCameras(ctx context.Context, id int64) ([]GroupCamera, error) {
+	if err := s.GroupExists(ctx, id); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT c.id, c.workspace_id FROM camera_group_members m
+		 JOIN cameras c ON c.id = m.camera_id
+		 WHERE m.group_id = ?
+		 ORDER BY c.id`, id)
+	return collect(rows, err, func(r scanner) (c GroupCamera, err error) {
+		err = r.Scan(&c.ID, &c.WorkspaceID)
+		return c, err
+	})
+}
+
 func (s *Store) CreateGroup(ctx context.Context, name string, cameras []int64) (int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,8 @@ import (
 )
 
 const (
-	maxRTSPURL = 512
+	maxRTSPURL     = 512
+	maxBulkCameras = 500
 	// Heartbeat datang tiap 60 detik: tiga kali terlewat berarti tidak merekam.
 	recordingFresh = 3 * time.Minute
 )
@@ -286,4 +288,141 @@ func (s *Server) deleteCamera(w http.ResponseWriter, r *http.Request) {
 		s.kickViewers()
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// setCamerasActive menjeda atau mengaktifkan kamera sekaligus menurut gedung, kelompok,
+// daftar kamera pilihan, atau seluruh gedung (khusus Super Admin).
+func (s *Server) setCamerasActive(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		IsActive    *bool   `json:"is_active"`
+		WorkspaceID *int64  `json:"workspace_id"`
+		GroupID     *int64  `json:"group_id"`
+		CameraIDs   []int64 `json:"camera_ids"`
+		All         bool    `json:"all"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	targets := 0
+	if in.All {
+		targets++
+	}
+	if in.WorkspaceID != nil {
+		targets++
+	}
+	if in.GroupID != nil {
+		targets++
+	}
+	if in.CameraIDs != nil {
+		targets++
+	}
+	if targets != 1 {
+		fail(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+
+	ctx, g := r.Context(), current(r).grants
+	var apply func() (int64, error)
+	switch {
+	case in.All:
+		if !g.Super {
+			fail(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		apply = func() (int64, error) {
+			return s.Store.SetAllCamerasActive(ctx, *in.IsActive)
+		}
+	case in.WorkspaceID != nil:
+		ws, err := s.Store.WorkspaceByID(ctx, *in.WorkspaceID)
+		if err == nil && !g.Sees(ws.ID) {
+			err = store.ErrNotFound
+		}
+		if err != nil {
+			failErr(w, r, err)
+			return
+		}
+		if !g.Manage(ws.ID) {
+			fail(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		apply = func() (int64, error) {
+			return s.Store.SetWorkspaceCamerasActive(ctx, ws.ID, *in.IsActive)
+		}
+	case in.GroupID != nil:
+		members, err := s.Store.GroupCameras(ctx, *in.GroupID)
+		if err != nil {
+			failErr(w, r, err)
+			return
+		}
+		ids := make([]int64, 0, len(members))
+		if !g.Super {
+			seenAny := false
+			for _, m := range members {
+				if g.View(m.WorkspaceID, m.ID) {
+					seenAny = true
+				}
+			}
+			if len(members) > 0 && !seenAny {
+				fail(w, http.StatusNotFound, "not_found")
+				return
+			}
+			if len(members) == 0 {
+				fail(w, http.StatusForbidden, "forbidden")
+				return
+			}
+			for _, m := range members {
+				if !g.Manage(m.WorkspaceID) {
+					fail(w, http.StatusForbidden, "forbidden")
+					return
+				}
+			}
+		}
+		for _, m := range members {
+			ids = append(ids, m.ID)
+		}
+		apply = func() (int64, error) {
+			return s.Store.SetCamerasActive(ctx, ids, *in.IsActive)
+		}
+	default:
+		if len(in.CameraIDs) == 0 || len(in.CameraIDs) > maxBulkCameras {
+			fail(w, http.StatusBadRequest, "invalid_request")
+			return
+		}
+		ids := slices.Clone(in.CameraIDs)
+		slices.Sort(ids)
+		ids = slices.Compact(ids)
+		owners, err := s.Store.CameraWorkspaces(ctx, ids)
+		if err != nil {
+			failErr(w, r, err)
+			return
+		}
+		for _, id := range ids {
+			wsID, ok := owners[id]
+			if !ok || !g.View(wsID, id) {
+				fail(w, http.StatusNotFound, "not_found")
+				return
+			}
+			if !g.Manage(wsID) {
+				fail(w, http.StatusForbidden, "forbidden")
+				return
+			}
+		}
+		apply = func() (int64, error) {
+			return s.Store.SetCamerasActive(ctx, ids, *in.IsActive)
+		}
+	}
+
+	if in.IsActive == nil {
+		fail(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	updated, err := apply()
+	if err != nil {
+		failErr(w, r, err)
+		return
+	}
+	if !*in.IsActive && updated > 0 {
+		s.kickViewers()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"updated": updated, "is_active": *in.IsActive})
 }

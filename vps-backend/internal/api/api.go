@@ -79,6 +79,7 @@ func (s *Server) routes() []route {
 		{"GET /api/workspaces/{id}/scan", s.requireUser(s.getScan)},
 		{"GET /api/workspaces/{id}/cameras", s.requireUser(s.cameras)},
 		{"POST /api/workspaces/{id}/cameras", s.requireUser(s.createCamera)},
+		{"POST /api/cameras/active", s.requireUser(s.setCamerasActive)},
 		{"PATCH /api/cameras/{id}", s.requireUser(s.updateCamera)},
 		{"DELETE /api/cameras/{id}", s.requireUser(s.deleteCamera)},
 		{"GET /api/groups", s.requireUser(s.groups)},

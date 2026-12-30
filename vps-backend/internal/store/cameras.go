@@ -141,3 +141,73 @@ func (s *Store) UpdateCamera(ctx context.Context, c Camera) error {
 func (s *Store) DeleteCamera(ctx context.Context, id int64) error {
 	return inUse(s.deleteOne(ctx, `DELETE FROM cameras WHERE id = ?`, id))
 }
+
+// CameraWorkspaces mengembalikan peta id kamera ke id gedung untuk daftar yang diminta.
+func (s *Store) CameraWorkspaces(ctx context.Context, ids []int64) (map[int64]int64, error) {
+	out := map[int64]int64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	query, args := inIDs(`SELECT id, workspace_id FROM cameras WHERE id IN (`, `)`, ids)
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var camID, wsID int64
+		if err := rows.Scan(&camID, &wsID); err != nil {
+			return nil, err
+		}
+		out[camID] = wsID
+	}
+	return out, rows.Err()
+}
+
+// SetCamerasActive mengubah is_active untuk daftar kamera dan mengembalikan jumlah yang berubah.
+func (s *Store) SetCamerasActive(ctx context.Context, ids []int64, active bool) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	query, idArgs := inIDs(`UPDATE cameras SET is_active = ? WHERE is_active <> ? AND id IN (`, `)`, ids)
+	args := append([]any{active, active}, idArgs...)
+	res, err := s.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// SetWorkspaceCamerasActive mengubah is_active semua kamera di satu gedung.
+func (s *Store) SetWorkspaceCamerasActive(ctx context.Context, workspaceID int64, active bool) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE cameras SET is_active = ? WHERE workspace_id = ? AND is_active <> ?`,
+		active, workspaceID, active)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// SetAllCamerasActive mengubah is_active semua kamera di seluruh gedung.
+func (s *Store) SetAllCamerasActive(ctx context.Context, active bool) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE cameras SET is_active = ? WHERE is_active <> ?`, active, active)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func inIDs(prefix, suffix string, ids []int64) (string, []any) {
+	args := make([]any, len(ids))
+	placeholders := make([]byte, 0, len(ids)*2)
+	for i, id := range ids {
+		if i > 0 {
+			placeholders = append(placeholders, ',')
+		}
+		placeholders = append(placeholders, '?')
+		args[i] = id
+	}
+	return prefix + string(placeholders) + suffix, args
+}
