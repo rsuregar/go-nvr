@@ -11,7 +11,7 @@
   --color-line: #2a313a;
   --color-edge: #343d48;
   --color-text: #eef1f4;
-  --color-soft: #b5bec9;
+  --color-soft: #c3cbd4;
   --color-muted: #9aa5b1;
   --color-accent: #2f6bef;
   --color-link: #7faaff;
@@ -33,6 +33,14 @@
 [hidden] { display: none !important; }
 
 @layer base {
+  html {
+    scroll-padding-bottom: calc(5.5rem + var(--safe-bottom));
+  }
+  @media (width >= 48rem) {
+    html {
+      scroll-padding-bottom: 0;
+    }
+  }
   html, body {
     background-color: var(--color-night);
     -webkit-tap-highlight-color: transparent;
@@ -43,6 +51,8 @@
   }
   button:disabled { cursor: default; opacity: 0.35; }
   :focus-visible { outline: 2px solid var(--color-link); outline-offset: 2px; }
+  h1, h2, h3 { text-wrap: balance; }
+  p, li { text-wrap: pretty; }
   /* Cegah auto-zoom iOS Safari saat fokus input/select di layar mobile. */
   @media (width < 40rem) {
     input, select, textarea { font-size: 16px !important; }
@@ -64,12 +74,22 @@
   .safe-main {
     padding-left: calc(0.75rem + var(--safe-left));
     padding-right: calc(0.75rem + var(--safe-right));
-    padding-bottom: calc(0.75rem + var(--safe-bottom));
+    padding-bottom: calc(5.75rem + var(--safe-bottom));
   }
   .safe-manage {
+    padding-top: calc(0.5rem + var(--safe-top));
     padding-left: calc(0.75rem + var(--safe-left));
     padding-right: calc(0.75rem + var(--safe-right));
-    padding-bottom: calc(1.5rem + var(--safe-bottom));
+    padding-bottom: calc(5.75rem + var(--safe-bottom));
+  }
+  @media (width >= 48rem) {
+    .safe-main {
+      padding-bottom: calc(1rem + var(--safe-bottom));
+    }
+    .safe-manage {
+      padding-top: 0;
+      padding-bottom: calc(1.5rem + var(--safe-bottom));
+    }
   }
   @media (width >= 40rem) {
     .safe-header {
@@ -79,7 +99,6 @@
     .safe-main {
       padding-left: calc(1.25rem + var(--safe-left));
       padding-right: calc(1.25rem + var(--safe-right));
-      padding-bottom: calc(1rem + var(--safe-bottom));
     }
     .safe-manage {
       padding-left: calc(1.25rem + var(--safe-left));
@@ -87,13 +106,161 @@
     }
   }
 
-  .panel { @apply rounded-[14px] border border-line/70 bg-panel; }
+  /* Gaya aplikasi Android mobile (hanya di layar HP < md). */
+  .mobile-hero {
+    background-image: linear-gradient(180deg, #121d3a 0%, #0f1216 320px);
+    padding-top: calc(0.75rem + var(--safe-top));
+    padding-left: calc(1rem + var(--safe-left));
+    padding-right: calc(1rem + var(--safe-right));
+  }
+  .mobile-top-pad {
+    padding-top: calc(0.25rem + var(--safe-top));
+  }
+  .mobile-bottom-wrap {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    pointer-events: none;
+    padding: 0 calc(1.5rem + var(--safe-right)) max(0.5rem, var(--safe-bottom)) calc(1.5rem + var(--safe-left));
+  }
+  .mobile-bottom-bar {
+    pointer-events: auto;
+    display: flex;
+    align-items: stretch;
+    gap: 0.25rem;
+    max-width: 24rem;
+    margin-inline: auto;
+    padding: 5px;
+    border-radius: 36px;
+    border: 1px solid var(--color-line);
+    background-color: rgba(27, 31, 38, 0.96);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .mobile-nav-item {
+    display: flex;
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 54px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 30px;
+    color: var(--color-soft);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: background-color 150ms, color 150ms;
+  }
+  .mobile-nav-item[aria-current="page"] {
+    background-color: #2b323d;
+    color: var(--color-link);
+  }
+  .shortcut-tile {
+    display: flex;
+    min-height: 84px;
+    min-width: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 8px 4px;
+    border-radius: 18px;
+    background-color: rgba(255, 255, 255, 0.07);
+    color: var(--color-soft);
+    font-size: 11.5px;
+    line-height: 13px;
+    text-align: center;
+    transition: background-color 150ms;
+  }
+  .shortcut-tile:active {
+    background-color: rgba(255, 255, 255, 0.14);
+  }
+  .shortcut-tile[aria-pressed="true"] {
+    background-color: var(--color-raised);
+    color: var(--color-text);
+  }
+  .scope-tab {
+    display: flex;
+    height: 44px;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--color-muted);
+    transition: color 150ms;
+  }
+  .scope-tab::after {
+    content: "";
+    width: 24px;
+    height: 3px;
+    border-radius: 999px;
+    background-color: transparent;
+  }
+  .scope-tab[aria-pressed="true"] {
+    color: #fff;
+    font-weight: 700;
+  }
+  .scope-tab[aria-pressed="true"]::after {
+    background-color: var(--color-link);
+  }
+  .cam-card {
+    position: relative;
+    overflow: hidden;
+    border-radius: 16px;
+    background-color: var(--color-panel);
+  }
+  .cam-card-scrim {
+    background: linear-gradient(180deg, transparent 0%, rgba(8, 10, 14, 0.9) 100%);
+  }
+  .pill-choice {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: 22px;
+    border: 1px solid var(--color-line);
+    background-color: var(--color-panel);
+    padding: 0 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-soft);
+    transition: background-color 150ms, border-color 150ms, color 150ms;
+  }
+  .pill-choice[aria-pressed="true"] {
+    border-color: var(--color-accent);
+    background-color: var(--color-accent);
+    color: #fff;
+  }
+  .icon-tap {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    place-items: center;
+    border-radius: 12px;
+    color: var(--color-text);
+    transition: background-color 150ms;
+  }
+  .icon-tap:active {
+    background-color: rgba(255, 255, 255, 0.14);
+  }
+
+  .panel { @apply rounded-[16px] border border-line/70 bg-panel; }
   .btn { @apply inline-flex h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-[9px] border border-edge bg-panel px-3 text-text transition-colors duration-150 hover:bg-raised active:bg-raised/80 max-sm:min-h-[44px]; }
   .btn-danger { @apply text-bad; }
-  .btn-primary { @apply inline-flex h-10 shrink-0 items-center justify-center rounded-[10px] bg-accent px-4 font-bold text-white transition-colors duration-150 hover:brightness-110 active:brightness-95 max-sm:min-h-[44px]; }
+  .btn-primary { @apply inline-flex h-10 shrink-0 items-center justify-center rounded-[12px] bg-accent px-4 font-bold text-white transition-colors duration-150 hover:brightness-110 active:brightness-95 max-sm:min-h-[44px]; }
   .icon-btn { @apply grid size-8 shrink-0 place-items-center rounded-lg text-soft transition-colors duration-150 hover:bg-raised active:bg-raised/80 max-sm:size-10; }
   .chip { @apply inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-line bg-panel px-3.5 font-semibold text-soft transition-colors duration-150 hover:border-edge hover:text-text aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-white max-sm:min-h-[40px]; }
-  .field { @apply h-[42px] w-full rounded-[10px] border border-edge bg-night px-3 font-normal text-text transition-colors duration-150 focus:border-link; }
+  .field { @apply h-[42px] w-full rounded-[12px] border border-edge bg-night px-3 font-normal text-text transition-colors duration-150 focus:border-link; }
   .tab { @apply flex h-9 shrink-0 items-center rounded-[9px] px-3.5 text-muted transition-colors duration-150 hover:text-text aria-[current=page]:bg-raised aria-[current=page]:font-bold aria-[current=page]:text-white max-sm:min-h-[40px] max-sm:px-2.5 max-sm:text-xs; }
   .row { @apply flex min-h-[44px] shrink-0 items-center rounded-[9px] px-3 text-left whitespace-nowrap text-soft transition-colors duration-150 hover:bg-raised/60 aria-[current=page]:bg-raised aria-[current=page]:font-bold aria-[current=page]:text-white aria-pressed:bg-raised aria-pressed:font-bold aria-pressed:text-white; }
   .dialog { @apply m-auto w-[min(520px,94vw)] max-h-[90dvh] overflow-y-auto rounded-[18px] border border-edge bg-panel p-[22px] text-text backdrop:bg-black/75; }

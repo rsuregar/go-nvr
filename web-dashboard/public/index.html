@@ -11,7 +11,7 @@
   <link rel="icon" href="favicon.svg">
   <link rel="apple-touch-icon" href="favicon.svg">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body class="min-h-screen bg-night font-sans text-[13px] text-text">
 
@@ -27,24 +27,31 @@
     </section>
 
     <section class="flex flex-[1_1_400px] items-center justify-center p-6 sm:p-10">
-      <form id="login-form" class="flex w-full max-w-[360px] flex-col gap-4 text-sm">
-        <strong class="flex items-center gap-2.5 text-lg md:hidden"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C5 7.6 8.3 5.4 12 5.4S19 7.6 21.5 12C19 16.4 15.7 18.6 12 18.6S5 16.4 2.5 12Z"></path><circle cx="12" cy="12" r="3.6" fill="#fff" stroke="none"></circle><circle cx="13.3" cy="10.7" r="1.2" fill="#2f6bef" stroke="none"></circle></svg></span>NETRA</strong>
-        <div>
+      <form id="login-form" class="flex w-full max-w-[360px] flex-col gap-3.5 text-sm">
+        <div class="flex flex-col gap-2.5 md:hidden">
+          <span class="grid size-14 place-items-center rounded-[16px] bg-accent"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C5 7.6 8.3 5.4 12 5.4S19 7.6 21.5 12C19 16.4 15.7 18.6 12 18.6S5 16.4 2.5 12Z"></path><circle cx="12" cy="12" r="3.6" fill="#fff" stroke="none"></circle><circle cx="13.3" cy="10.7" r="1.2" fill="#2f6bef" stroke="none"></circle></svg></span>
+          <div>
+            <h1 class="text-[28px] leading-tight font-bold">NETRA</h1>
+            <p class="text-soft">See to Protect.</p>
+            <p class="text-muted">Masuk pakai akun yang dibuatkan admin.</p>
+          </div>
+        </div>
+        <div class="hidden md:block">
           <h1 class="text-[28px] font-bold">Masuk</h1>
           <p class="text-muted">Pakai akun yang dibuatkan admin.</p>
         </div>
         <label class="flex flex-col gap-1.5 font-semibold">Email
-          <input name="email" type="email" autocomplete="username" required placeholder="nama@sekolah.sch.id" class="field h-[46px] bg-panel">
+          <input name="email" type="email" autocomplete="username" required placeholder="nama@sekolah.sch.id" class="field h-12 rounded-xl bg-panel">
         </label>
         <label class="flex flex-col gap-1.5 font-semibold">Kata sandi
           <span class="flex gap-2">
-            <input name="password" type="password" autocomplete="current-password" required class="field h-[46px] min-w-0 bg-panel">
-            <button id="peek" type="button" aria-pressed="false" class="btn h-[46px] rounded-[10px] font-normal text-soft">Lihat</button>
+            <input name="password" type="password" autocomplete="current-password" required class="field h-12 min-w-0 rounded-xl bg-panel">
+            <button id="peek" type="button" aria-pressed="false" class="btn h-12 rounded-xl font-normal text-soft">Lihat</button>
           </span>
         </label>
         <p id="login-notice" role="status" class="text-good" hidden></p>
         <p id="login-error" role="alert" class="text-bad" hidden></p>
-        <button class="btn-primary h-12 rounded-xl">Masuk</button>
+        <button class="btn-primary h-[50px] rounded-[14px] text-[15px]">Masuk</button>
         <p class="text-[13px] text-muted">Lupa kata sandi? Minta admin membuatkan yang baru.</p>
       </form>
 
@@ -67,7 +74,7 @@
   </main>
 
   <div id="app" hidden>
-    <header class="safe-header flex min-h-16 flex-wrap items-center gap-x-5 gap-y-2 pb-2">
+    <header class="safe-header hidden min-h-16 flex-wrap items-center gap-x-5 gap-y-2 pb-2 md:flex">
       <strong class="flex items-center gap-2.5 text-lg"><span class="grid size-[30px] place-items-center rounded-[9px] bg-accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C5 7.6 8.3 5.4 12 5.4S19 7.6 21.5 12C19 16.4 15.7 18.6 12 18.6S5 16.4 2.5 12Z"></path><circle cx="12" cy="12" r="3.6" fill="#fff" stroke="none"></circle><circle cx="13.3" cy="10.7" r="1.2" fill="#2f6bef" stroke="none"></circle></svg></span>NETRA</strong>
       <button id="menu" type="button" class="btn md:hidden" aria-controls="sidebar" aria-expanded="false">Kamera</button>
       <nav aria-label="Halaman" class="no-scrollbar order-last flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto sm:border-l sm:border-line sm:pl-4">
@@ -92,7 +99,44 @@
       </details>
     </header>
 
-    <div id="watch" class="safe-main flex flex-col gap-3 md:h-[calc(100dvh-4rem)] md:min-h-[656px] md:flex-row">
+    <section id="mobile-home" aria-label="Daftar kamera" class="mobile-hero flex min-h-dvh flex-col gap-3 pb-24 md:hidden" hidden>
+      <div class="flex items-center gap-2.5 pt-1">
+        <span class="grid size-8 shrink-0 place-items-center rounded-[10px] bg-accent"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C5 7.6 8.3 5.4 12 5.4S19 7.6 21.5 12C19 16.4 15.7 18.6 12 18.6S5 16.4 2.5 12Z"></path><circle cx="12" cy="12" r="3.6" fill="#fff" stroke="none"></circle><circle cx="13.3" cy="10.7" r="1.2" fill="#2f6bef" stroke="none"></circle></svg></span>
+        <span class="mr-auto text-[26px] leading-none font-bold tracking-tight">NETRA</span>
+        <button id="mh-search-toggle" type="button" class="icon-tap bg-white/10" aria-label="Cari kamera" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z"></path><path d="M16 16l4.5 4.5"></path></svg>
+        </button>
+      </div>
+      <input id="mh-search" type="search" aria-label="Cari kamera" placeholder="Nama kamera" class="field h-11 rounded-[14px] bg-panel/90" hidden>
+      <div class="grid grid-cols-4 gap-[9px]">
+        <button id="mh-status-btn" type="button" class="shortcut-tile" aria-pressed="false">
+          <svg id="mh-status-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-good" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z"></path><path d="M8 12l3 3 5-6"></path></svg>
+          <span id="mh-status-text">Semua merekam</span>
+        </button>
+        <button id="mh-multi-btn" type="button" class="shortcut-tile">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-link" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg>
+          <span>Multi layar</span>
+        </button>
+        <button id="mh-rec-btn" type="button" class="shortcut-tile">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-link" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z"></path><path d="M12 8v4l3 2"></path></svg>
+          <span>Rekaman</span>
+        </button>
+        <button id="mh-clip-btn" type="button" class="shortcut-tile">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-link" aria-hidden="true"><path d="M12 4v11"></path><path d="M7 11l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+          <span>Unduh klip</span>
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <div id="mh-scopes" role="group" aria-label="Gedung atau kelompok" class="no-scrollbar flex min-w-0 flex-1 items-center gap-[18px] overflow-x-auto"></div>
+        <button id="mh-cols-btn" type="button" class="icon-tap" aria-label="Tampilkan satu kolom">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v5H4zM4 14h16v5H4z"></path></svg>
+        </button>
+      </div>
+      <div id="mh-grid" class="grid grid-cols-2 gap-2.5"></div>
+      <p id="mh-empty" class="py-8 text-center text-sm text-muted" hidden></p>
+    </section>
+
+    <div id="watch" class="safe-main mobile-top-pad flex flex-col gap-3 md:h-[calc(100dvh-4rem)] md:min-h-[656px] md:flex-row md:pt-0">
       <aside id="sidebar" aria-label="Daftar kamera" class="panel hidden max-h-[60dvh] shrink-0 flex-col overflow-auto p-3 max-md:data-open:flex md:flex md:max-h-none md:w-60">
         <div class="mb-2 flex items-center justify-between gap-2">
           <strong class="text-sm">Kamera</strong><span id="tree-count" class="text-muted"></span>
@@ -102,10 +146,19 @@
       </aside>
 
       <section id="page-pantau" aria-label="Siaran langsung" class="flex min-h-0 min-w-0 flex-1 flex-col gap-3" hidden>
+        <div id="mobile-watch-bar" class="flex items-center gap-1 pt-1 md:hidden">
+          <button id="mw-back" type="button" class="icon-tap" aria-label="Kembali">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <p id="mw-subtitle" class="truncate text-xs text-muted"></p>
+            <h2 id="mw-title" class="truncate text-[20px] leading-tight font-bold"></h2>
+          </div>
+        </div>
         <h1 id="live-title" class="sr-only">Pantau kamera</h1>
         <div class="flex flex-wrap items-center gap-2 pb-1">
           <div id="live-scopes" role="group" aria-label="Gedung atau kelompok" class="no-scrollbar flex max-w-full min-w-0 flex-nowrap items-center gap-2 overflow-x-auto py-0.5 sm:flex-wrap sm:overflow-visible"></div>
-          <button id="live-back" type="button" class="btn" hidden>Kembali ke kisi</button>
+          <button id="live-back" type="button" class="btn hidden md:inline-flex" hidden>Kembali ke kisi</button>
           <span id="live-message" role="status" class="text-xs text-muted sm:ml-auto"></span>
           <label class="flex items-center gap-1.5 text-xs text-muted max-sm:hidden">Matikan setelah
             <select id="live-idle-after" class="field h-9 w-auto rounded-[9px] px-2 text-xs"></select>
@@ -151,7 +204,10 @@
       <section id="page-rekaman" aria-label="Rekaman" class="flex min-w-0 flex-1 flex-col gap-2.5 md:overflow-auto lg:flex-row lg:items-start" hidden>
         <div class="flex min-w-0 flex-1 flex-col gap-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h1 id="title" class="rounded-lg bg-raised px-3 py-2 font-semibold">Pilih kamera</h1>
+          <div class="flex min-w-0 items-center gap-2">
+            <h1 id="title" class="truncate rounded-lg bg-raised px-3 py-2 font-semibold">Pilih kamera</h1>
+            <button id="mr-camera-btn" type="button" class="btn rounded-full px-3 md:hidden" aria-controls="sidebar" aria-expanded="false">Ganti</button>
+          </div>
           <span id="clock" class="font-mono text-soft tabular-nums"></span>
         </div>
         <p id="storage-off" role="status" class="panel border border-edge px-3 py-2 text-bad" hidden>Google Drive belum disambungkan, jadi rekaman belum tersimpan di server.</p>
@@ -206,6 +262,23 @@
         <div id="manage-body" class="flex flex-col gap-3"></div>
 
         <div id="page-perangkat" class="flex flex-wrap items-start gap-3" hidden>
+          <div id="mobile-akun-panel" class="flex w-full flex-col gap-3 md:hidden">
+            <section class="panel p-3.5">
+              <p class="text-xs text-muted">Masuk sebagai</p>
+              <p id="ma-name" class="text-base font-bold"></p>
+              <p id="ma-email" class="truncate text-xs text-muted"></p>
+              <p id="ma-host" class="truncate text-xs text-muted"></p>
+            </section>
+            <section class="panel flex flex-col gap-2 p-3.5">
+              <h2 class="text-sm font-bold">Matikan live kalau diam</h2>
+              <div id="ma-idle-grid" class="grid grid-cols-2 gap-2"></div>
+            </section>
+            <a id="ma-manage-link" href="#kelola" class="panel flex min-h-12 items-center justify-between px-3.5 py-2.5 font-semibold" hidden>
+              <span>Kelola gedung &amp; kamera</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+            </a>
+            <button id="ma-logout" type="button" class="flex h-12 w-full items-center justify-center rounded-[14px] border border-edge bg-panel font-semibold text-bad">Keluar</button>
+          </div>
           <section class="panel min-w-0 flex-[3_1_420px] p-4">
             <h2 class="mb-2 text-[17px] font-bold">Sedang masuk</h2>
             <p id="devices-error" role="alert" class="text-bad empty:hidden"></p>
@@ -223,6 +296,27 @@
         </div>
       </main>
     </div>
+
+    <nav id="mobile-nav" aria-label="Navigasi utama" class="mobile-bottom-wrap md:hidden">
+      <div class="mobile-bottom-bar">
+        <a href="#pantau" class="mobile-nav-item page-link" data-nav="kamera">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h11v9H4z"></path><path d="M15 11l5-3v9l-5-3z"></path></svg>
+          <span>Kamera</span>
+        </a>
+        <a href="#rekaman" class="mobile-nav-item page-link" data-nav="rekaman">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z"></path><path d="M12 8v4l3 2"></path></svg>
+          <span>Rekaman</span>
+        </a>
+        <a id="mobile-manage-link" href="#kelola" class="mobile-nav-item page-link" data-nav="kelola" hidden>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"></path></svg>
+          <span>Kelola</span>
+        </a>
+        <a href="#perangkat" class="mobile-nav-item page-link" data-nav="akun">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8a4 4 0 1 0 0-8z"></path><path d="M5 20c1-4 4-6 7-6s6 2 7 6"></path></svg>
+          <span>Akun</span>
+        </a>
+      </div>
+    </nav>
   </div>
 
   <script type="module" src="app.js"></script>
