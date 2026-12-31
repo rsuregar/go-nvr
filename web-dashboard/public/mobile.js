@@ -144,10 +144,12 @@ export function renderHome() {
     return tab;
   }));
 
-  $('mh-cols-btn').setAttribute('aria-label', state.columns === 2 ? 'Tampilkan satu kolom' : 'Tampilkan dua kolom');
+  $('mh-cols-btn').setAttribute('aria-label', state.columns === 2 ? 'Tampilkan kartu lebih besar' : 'Tampilkan lebih banyak kolom');
   const grid = $('mh-grid');
-  grid.className = state.columns === 2 ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-2.5';
-  const heightClass = state.columns === 2 ? 'h-[118px]' : 'h-[200px]';
+  grid.className = state.columns === 2
+    ? 'grid grid-cols-2 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-4'
+    : 'grid grid-cols-1 gap-2.5 md:grid-cols-2 md:gap-3 lg:grid-cols-3';
+  const heightClass = state.columns === 2 ? 'h-[118px] md:h-[156px] lg:h-[168px]' : 'h-[200px] md:h-[210px]';
   const showBuilding = state.scope.startsWith('g:');
   const cards = filteredCameras();
   grid.replaceChildren(...cards.map((cam) => makeCard(cam, showBuilding, heightClass)));

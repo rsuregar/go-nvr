@@ -435,13 +435,16 @@ function turn(step) {
 }
 
 let dblFullscreen = false;
+let onLiveBack = null;
+export const handleLiveBack = (fn) => { onLiveBack = fn; };
 
 function back() {
-  state.focus = null;
   if (dblFullscreen && document.fullscreenElement) {
     dblFullscreen = false;
     document.exitFullscreen?.().catch?.(() => {});
   }
+  if (onLiveBack?.()) return;
+  state.focus = null;
   render();
 }
 

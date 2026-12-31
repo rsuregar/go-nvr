@@ -5,7 +5,7 @@ import { openClip, dateIn } from './clipdialog.js';
 import { renderTree, markSelected, handlePick } from './sidebar.js';
 import { loadManage, leaveManage } from './manage.js';
 import { loadDevices } from './devices.js';
-import { setCameras, showLive, focusCamera, openSingleCamera, selectedCamera, handleOpenRecording, getIdleMinutes, setIdleMinutes } from './live.js';
+import { setCameras, showLive, focusCamera, openSingleCamera, selectedCamera, handleOpenRecording, getIdleMinutes, setIdleMinutes, handleLiveBack } from './live.js';
 import { isMobile, onMobileChange, configureMobile, setMobileData, renderMobileAkun, setMobileWatchHeader } from './mobile.js';
 
 const video = $('video');
@@ -191,25 +191,25 @@ async function route() {
   const page = currentPage();
   const mobile = isMobile();
   if (page !== 'pantau') mobileLiveCam = null;
-  const showMobileHome = mobile && page === 'pantau' && !mobileLiveCam;
-  const watchingSingle = mobile && page === 'pantau' && !!mobileLiveCam;
-  const watching = WATCH.includes(page) && !showMobileHome;
+  const showHome = page === 'pantau' && !mobileLiveCam;
+  const watchingSingle = page === 'pantau' && !!mobileLiveCam;
+  const watching = WATCH.includes(page) && !showHome;
 
-  $('mobile-home').hidden = !showMobileHome;
+  $('mobile-home').hidden = !showHome;
   $('watch').hidden = !watching;
   $('manage').hidden = WATCH.includes(page);
-  $('page-pantau').hidden = page !== 'pantau' && page !== 'multi' || showMobileHome;
+  $('page-pantau').hidden = (page !== 'pantau' && page !== 'multi') || showHome;
   $('page-rekaman').hidden = page !== 'rekaman';
   $('page-perangkat').hidden = page !== 'perangkat';
   $('manage-body').hidden = page === 'perangkat';
   $('manage-menu').hidden = !state.me.can_manage || (mobile && page === 'perangkat');
-  $('sidebar').hidden = page === 'multi' || watchingSingle;
-  $('menu').hidden = !watching || page === 'multi' || watchingSingle;
+  $('sidebar').hidden = page === 'multi';
+  $('menu').hidden = !watching || page === 'multi';
   $('mobile-nav').hidden = watchingSingle || page === 'multi';
   closeTree();
 
   if (page === 'multi' && mobile) setMobileWatchHeader('Multi layar', 'Ketuk kamera untuk membuka');
-  else if (watchingSingle) setMobileWatchHeader(mobileLiveCam.name, mobileLiveCam.workspace.name);
+  else if (watchingSingle && mobile) setMobileWatchHeader(mobileLiveCam.name, mobileLiveCam.workspace.name);
 
   for (const link of document.querySelectorAll('.page-link')) {
     const nav = link.dataset.nav;
@@ -222,7 +222,7 @@ async function route() {
     else link.removeAttribute('aria-current');
   }
   if (page !== 'rekaman') video.pause();
-  if (showMobileHome) showLive(null);
+  if (showHome) showLive(null);
   else showLive(page === 'pantau' || page === 'multi' ? page : null);
 
   if (MANAGE.includes(page)) return loadManage(state.me, page);
@@ -242,9 +242,22 @@ window.addEventListener('hashchange', () => {
 });
 onMobileChange(() => {
   if (!state.me) return;
-  if (!isMobile()) mobileLiveCam = null;
   route().catch(() => {});
 });
+handleLiveBack(() => {
+  if (currentPage() !== 'pantau' || !mobileLiveCam) return false;
+  mobileLiveCam = null;
+  route().catch(() => {});
+  return true;
+});
+for (const link of document.querySelectorAll('a[href="#pantau"]')) {
+  link.addEventListener('click', () => {
+    if (currentPage() === 'pantau' && mobileLiveCam) {
+      mobileLiveCam = null;
+      route().catch(() => {});
+    }
+  });
+}
 
 // ---- daftar kamera ----
 
