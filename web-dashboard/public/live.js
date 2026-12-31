@@ -96,6 +96,29 @@ export function focusCamera(id) {
   render();
 }
 
+// openSingleCamera langsung membuka satu kamera saja (dipakai layar HP agar hemat kuota).
+export function openSingleCamera(id) {
+  if (!state.cameras.some((c) => c.id === id) && state.all.some((c) => c.id === id)) choose('');
+  const index = state.cameras.findIndex((c) => c.id === id);
+  if (index < 0) return false;
+  state.page = pageOf(index, state.size);
+  state.focus = id;
+  state.selected = id;
+  state.held = null;
+  resume();
+  render();
+  return true;
+}
+
+export const getIdleMinutes = () => idleAfter;
+export function setIdleMinutes(minutes) {
+  idleAfter = idleMinutes(minutes);
+  localStorage.setItem('pantau.idle', idleAfter);
+  $('live-idle-after').value = idleAfter;
+  resume();
+  render();
+}
+
 function select(id) {
   if (state.selected === id) return;
   state.selected = id;
@@ -412,13 +435,16 @@ function turn(step) {
 }
 
 let dblFullscreen = false;
+let onLiveBack = null;
+export const handleLiveBack = (fn) => { onLiveBack = fn; };
 
 function back() {
-  state.focus = null;
   if (dblFullscreen && document.fullscreenElement) {
     dblFullscreen = false;
     document.exitFullscreen?.().catch?.(() => {});
   }
+  if (onLiveBack?.()) return;
+  state.focus = null;
   render();
 }
 

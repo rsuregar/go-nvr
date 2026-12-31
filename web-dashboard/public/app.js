@@ -5,10 +5,12 @@ import { openClip, dateIn } from './clipdialog.js';
 import { renderTree, markSelected, handlePick } from './sidebar.js';
 import { loadManage, leaveManage } from './manage.js';
 import { loadDevices } from './devices.js';
-import { setCameras, showLive, focusCamera, selectedCamera, handleOpenRecording } from './live.js';
+import { setCameras, showLive, focusCamera, openSingleCamera, selectedCamera, handleOpenRecording, getIdleMinutes, setIdleMinutes, handleLiveBack } from './live.js';
+import { isMobile, onMobileChange, configureMobile, setMobileData, renderMobileAkun, setMobileWatchHeader } from './mobile.js';
 
 const video = $('video');
 const SPEEDS = [1, 1.5, 2, 4];
+let mobileLiveCam = null; // kamera tunggal yang sedang dibuka dari beranda HP
 
 const state = {
   me: null,
@@ -27,11 +29,13 @@ const state = {
 // ---- masuk dan keluar ----
 
 function showLogin() {
+  mobileLiveCam = null;
   showLive(null);
   video.pause();
   video.removeAttribute('src');
   video.load();
   $('app').hidden = true;
+  $('mobile-home').hidden = true;
   $('login').hidden = false;
   $('login-form').hidden = false;
   $('password-form').hidden = true;
@@ -89,10 +93,12 @@ function tick() {
 setInterval(tick, 1000);
 tick();
 
-$('logout').addEventListener('click', async () => {
+async function doLogout() {
   await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
   location.reload();
-});
+}
+$('logout').addEventListener('click', doLogout);
+$('ma-logout').addEventListener('click', doLogout);
 
 // ---- link buat kata sandi (#sandi=...) ----
 
@@ -153,9 +159,10 @@ async function start() {
     $('avatar').textContent = state.me.name.slice(0, 1);
     $('account-email').textContent = state.me.email;
     $('account').querySelector('summary').setAttribute('aria-label', `Akun ${state.me.name}`);
-    $('manage-link').hidden = !state.me.can_manage;
+    $('manage-link').hidden = $('mobile-manage-link').hidden = !state.me.can_manage;
     $('users-link').hidden = $('groups-link').hidden = $('system-link').hidden = !state.me.is_super_admin;
     $('storage-off').hidden = !state.me.storage_off;
+    renderMobileAkun(state.me, getIdleMinutes());
     await route();
   } catch (err) {
     if (!(err instanceof Unauthorized)) {
@@ -182,34 +189,75 @@ function currentPage() {
 async function route() {
   if (!state.me) return;
   const page = currentPage();
-  const watching = WATCH.includes(page);
+  const mobile = isMobile();
+  if (page !== 'pantau') mobileLiveCam = null;
+  const showHome = page === 'pantau' && !mobileLiveCam;
+  const watchingSingle = page === 'pantau' && !!mobileLiveCam;
+  const watching = WATCH.includes(page) && !showHome;
+
+  $('mobile-home').hidden = !showHome;
   $('watch').hidden = !watching;
-  $('manage').hidden = watching;
-  $('page-pantau').hidden = page !== 'pantau' && page !== 'multi';
+  $('manage').hidden = WATCH.includes(page);
+  $('page-pantau').hidden = (page !== 'pantau' && page !== 'multi') || showHome;
   $('page-rekaman').hidden = page !== 'rekaman';
   $('page-perangkat').hidden = page !== 'perangkat';
   $('manage-body').hidden = page === 'perangkat';
-  $('manage-menu').hidden = !state.me.can_manage;
+  $('manage-menu').hidden = !state.me.can_manage || (mobile && page === 'perangkat');
   $('sidebar').hidden = page === 'multi';
   $('menu').hidden = !watching || page === 'multi';
+  $('mobile-nav').hidden = watchingSingle || page === 'multi';
   closeTree();
+
+  if (page === 'multi' && mobile) setMobileWatchHeader('Multi layar', 'Ketuk kamera untuk membuka');
+  else if (watchingSingle && mobile) setMobileWatchHeader(mobileLiveCam.name, mobileLiveCam.workspace.name);
+
   for (const link of document.querySelectorAll('.page-link')) {
-    const current = link.hash === `#${page}` || (link.id === 'manage-link' && MANAGE.includes(page));
+    const nav = link.dataset.nav;
+    const current = nav === 'kamera' ? (page === 'pantau' || page === 'multi')
+      : nav === 'rekaman' ? page === 'rekaman'
+      : nav === 'kelola' ? MANAGE.includes(page)
+      : nav === 'akun' ? page === 'perangkat'
+      : link.hash === `#${page}` || (link.id === 'manage-link' && MANAGE.includes(page));
     if (current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   if (page !== 'rekaman') video.pause();
-  showLive(page === 'pantau' || page === 'multi' ? page : null);
+  if (showHome) showLive(null);
+  else showLive(page === 'pantau' || page === 'multi' ? page : null);
+
   if (MANAGE.includes(page)) return loadManage(state.me, page);
   leaveManage();
-  if (page === 'perangkat') return loadDevices();
+  if (page === 'perangkat') {
+    renderMobileAkun(state.me, getIdleMinutes());
+    return loadDevices();
+  }
   await loadTree(); // kamera dan izin bisa berubah sejak terakhir dibuka
+  if (watchingSingle) openSingleCamera(mobileLiveCam.id);
   if (page === 'rekaman') openRecordingPage();
 }
 
 window.addEventListener('hashchange', () => {
+  mobileLiveCam = null;
   if (!takePasswordLink()) route().catch(() => {});
 });
+onMobileChange(() => {
+  if (!state.me) return;
+  route().catch(() => {});
+});
+handleLiveBack(() => {
+  if (currentPage() !== 'pantau' || !mobileLiveCam) return false;
+  mobileLiveCam = null;
+  route().catch(() => {});
+  return true;
+});
+for (const link of document.querySelectorAll('a[href="#pantau"]')) {
+  link.addEventListener('click', () => {
+    if (currentPage() === 'pantau' && mobileLiveCam) {
+      mobileLiveCam = null;
+      route().catch(() => {});
+    }
+  });
+}
 
 // ---- daftar kamera ----
 
@@ -218,6 +266,7 @@ async function loadTree() {
   const lists = await Promise.all(workspaces.map((w) => api(`/api/workspaces/${w.id}/cameras`)));
   const cameras = workspaces.flatMap((workspace, i) => lists[i].map((cam) => ({ ...cam, workspace })));
   setCameras(cameras, groups);
+  setMobileData(cameras, groups);
   renderTree(workspaces, lists);
   refreshChosen(cameras);
   if (!$('page-rekaman').hidden) markSelected(state.camera?.id ?? null);
@@ -227,10 +276,51 @@ $('menu').addEventListener('click', () => {
   const open = $('sidebar').toggleAttribute('data-open');
   $('menu').setAttribute('aria-expanded', String(open));
 });
+$('mr-camera-btn').addEventListener('click', () => {
+  const open = $('sidebar').toggleAttribute('data-open');
+  $('mr-camera-btn').setAttribute('aria-expanded', String(open));
+});
+$('mw-back').addEventListener('click', () => {
+  mobileLiveCam = null;
+  if (currentPage() === 'multi') location.hash = '#pantau';
+  else route().catch(() => {});
+});
+
+configureMobile({
+  onOpenLive(cam) {
+    mobileLiveCam = cam;
+    route().catch(() => {});
+  },
+  onOpenRecordings(cam) {
+    if (cam) {
+      state.pending = null;
+      chooseCamera(cam, cam.workspace);
+    }
+    location.hash = '#rekaman';
+  },
+  onOpenMulti() {
+    mobileLiveCam = null;
+    location.hash = '#multi';
+  },
+  onOpenClip() {
+    location.hash = '#rekaman';
+    setTimeout(() => {
+      if ($('status')) $('status').textContent = 'Pilih jam di garis waktu, lalu tekan Unduh klip.';
+    }, 50);
+  },
+  onIdleChange(minutes) {
+    setIdleMinutes(minutes);
+  },
+});
+
+setInterval(() => {
+  if (state.me && !$('mobile-home').hidden && !document.hidden) loadTree().catch(() => {});
+}, 30_000);
 
 function closeTree() {
   $('sidebar').removeAttribute('data-open');
   $('menu').setAttribute('aria-expanded', 'false');
+  $('mr-camera-btn').setAttribute('aria-expanded', 'false');
 }
 
 handlePick((camera, workspace) => {
